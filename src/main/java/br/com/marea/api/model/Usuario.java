@@ -11,6 +11,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
+@Table(name = "usuarios")
 public class Usuario extends BaseModel {
 
     @Column(nullable = false, length = 150)
@@ -29,8 +30,8 @@ public class Usuario extends BaseModel {
     private String telefone;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private TipoPerfil tipoUsuario;
+    @Column(name ="perfil", nullable = false)
+    private TipoPerfil tipoPerfil;
 
     @Column(nullable = false)
     private boolean ativo = true;

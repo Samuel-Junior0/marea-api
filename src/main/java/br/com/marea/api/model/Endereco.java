@@ -9,6 +9,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
+@Table(name = "enderecos")
 public class Endereco extends BaseModel {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

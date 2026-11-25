@@ -9,6 +9,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
+@Table(name = "categorias")
 public class Categoria extends BaseModel {
 
     @Column(nullable = false, unique = true, length = 100)
