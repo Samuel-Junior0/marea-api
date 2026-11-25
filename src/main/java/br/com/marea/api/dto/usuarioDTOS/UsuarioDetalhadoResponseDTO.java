@@ -1,6 +1,6 @@
 package br.com.marea.api.dto.usuarioDTOS;
 
-import br.com.marea.util.enuns.TipoPerfil;
+import br.com.marea.api.util.enuns.TipoPerfil;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 

@@ -1,6 +1,6 @@
 package br.com.marea.api.model;
 
-import br.com.marea.util.enuns.TipoPerfil;
+import br.com.marea.api.util.enuns.TipoPerfil;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
