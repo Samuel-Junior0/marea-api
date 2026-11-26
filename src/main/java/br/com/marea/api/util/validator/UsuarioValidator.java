@@ -17,11 +17,9 @@ public class UsuarioValidator {
         Validator.validarEntidade(usuario, "Usuário");
         Validator.validarEntidade(usuarioRepository, "Repositório de usuários");
 
-        if (!email.equalsIgnoreCase(usuario.getEmail())
-                && usuarioRepository.existsByEmail(email)) {
+        if (!email.equalsIgnoreCase(usuario.getEmail()) && usuarioRepository.existsByEmail(email)) {
 
-            throw new InformacaoJaCadastradaException(
-                    "Este e-mail já está cadastrado");
+            throw new InformacaoJaCadastradaException("Este e-mail já está cadastrado");
         }
     }
 
