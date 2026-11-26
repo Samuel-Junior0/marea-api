@@ -1,4 +1,303 @@
+
 package br.com.marea.api.service;
 
-public class CategoriaService {
+import br.com.marea.api.dto.CategoriaDTOS.CategoriaRequestDTO;
+import br.com.marea.api.dto.CategoriaDTOS.CategoriaUpdateDTO;
+import br.com.marea.api.dto.CategoriaDTOS.CategoriaResponseDTO;
+import br.com.marea.api.dto.CategoriaDTOS.CategoriaDetalhadaResponseDTO;
+
+import br.com.marea.api.exception.RecursoNaoEncontradoException;
+
+import br.com.marea.api.model.Categoria;
+import br.com.marea.api.repository.CategoriaRepository;
+
+import br.com.marea.api.util.validator.CategoriaValidator;
+import br.com.marea.api.util.validator.Validator;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+
+@Service
+@Transactional
+public class CategoriaService extends BaseService<Categoria> {
+
+    private final CategoriaRepository categoriaRepository;
+
+    public CategoriaService(CategoriaRepository categoriaRepository) {
+
+        super(categoriaRepository);
+
+        this.categoriaRepository = categoriaRepository;
+    }
+
+    // CADASTRO
+
+    // CADASTRAR CATEGORIA
+    public CategoriaResponseDTO cadastrar(CategoriaRequestDTO dto) {
+
+        Validator.validarEntidade(dto, "DTO");
+        Validator.validarString(dto.getNome(), "Nome da categoria");
+        Validator.validarString(dto.getSlug(), "Slug");
+
+        String nomeNormalizado = dto.getNome().trim();
+        String slugNormalizado = dto.getSlug().trim();
+
+        CategoriaValidator.validarNomeCadastrado(nomeNormalizado, categoriaRepository);
+
+        CategoriaValidator.validarSlugCadastrado(slugNormalizado, categoriaRepository);
+
+        Categoria categoria = criarCategoria(dto, nomeNormalizado, slugNormalizado);
+
+        categoriaRepository.save(categoria);
+
+        return converterParaResponseDTO(categoria);
+    }
+
+    // BUSCAS SIMPLES
+
+    // BUSCAR POR NOME
+    @Transactional(readOnly = true)
+    public Categoria buscarPorNome(String nome) {
+
+        Validator.validarString(nome, "Nome da categoria");
+
+        return categoriaRepository.findByNomeIgnoreCase(nome.trim())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Categoria não encontrada com o nome: " + nome));
+    }
+
+    // BUSCAR POR SLUG
+    @Transactional(readOnly = true)
+    public Categoria buscarPorSlug(String slug) {
+
+        Validator.validarString(slug, "Slug");
+
+        return categoriaRepository.findBySlug(slug.trim())
+                .orElseThrow(() ->
+                        new RecursoNaoEncontradoException("Categoria não encontrada com o slug: " + slug));
+    }
+
+    // FILTROS SIMPLES
+
+    // FILTRAR POR NOME
+    @Transactional(readOnly = true)
+    public List<Categoria> filtrarPorNome(String nome) {
+
+        Validator.validarString(nome, "Nome da categoria");
+
+        return categoriaRepository.findByNomeContainingIgnoreCase(
+                nome.trim());
+    }
+
+    // FILTRAR POR SITUAÇÃO
+    @Transactional(readOnly = true)
+    public List<Categoria> filtrarPorAtivo(boolean ativo) {
+
+        return categoriaRepository.findByAtivo(ativo);
+    }
+
+    // BUSCAS DETALHADAS
+
+    // BUSCAR DETALHADA POR ID
+    @Transactional(readOnly = true)
+    public CategoriaDetalhadaResponseDTO buscarDetalhadaPorId(Long id) {
+
+        Categoria categoria = buscarPorId(id, "Categoria");
+
+        return converterParaDetalhadaResponseDTO(categoria);
+    }
+
+    // BUSCAR DETALHADA POR NOME
+    @Transactional(readOnly = true)
+    public CategoriaDetalhadaResponseDTO buscarDetalhadaPorNome(String nome) {
+
+        Categoria categoria = buscarPorNome(nome);
+
+        return converterParaDetalhadaResponseDTO(categoria);
+    }
+
+    // BUSCAR DETALHADA POR SLUG
+    @Transactional(readOnly = true)
+    public CategoriaDetalhadaResponseDTO buscarDetalhadaPorSlug(String slug) {
+
+        Categoria categoria = buscarPorSlug(slug);
+
+        return converterParaDetalhadaResponseDTO(categoria);
+    }
+
+    // LISTAR TODAS DETALHADAMENTE
+    @Transactional(readOnly = true)
+    public List<CategoriaDetalhadaResponseDTO> listarTodasDetalhadas() {
+
+        return categoriaRepository.findAll()
+                .stream().map(this::converterParaDetalhadaResponseDTO).toList();
+    }
+
+    // FILTRAR DETALHADAS POR NOME
+    @Transactional(readOnly = true)
+    public List<CategoriaDetalhadaResponseDTO> filtrarDetalhadasPorNome(String nome) {
+
+        Validator.validarString(nome, "Nome da categoria");
+
+        return categoriaRepository.findByNomeContainingIgnoreCase(nome.trim())
+                .stream().map(this::converterParaDetalhadaResponseDTO).toList();
+    }
+
+    // FILTRAR DETALHADAS POR SITUAÇÃO
+    @Transactional(readOnly = true)
+    public List<CategoriaDetalhadaResponseDTO> filtrarDetalhadasPorAtivo(boolean ativo) {
+
+        return categoriaRepository.findByAtivo(ativo)
+                .stream().map(this::converterParaDetalhadaResponseDTO).toList();
+    }
+
+    // FILTRAR DETALHADAS POR PERÍODO DE CRIAÇÃO
+    @Transactional(readOnly = true)
+    public List<CategoriaDetalhadaResponseDTO> filtrarDetalhadasPorCriacao(Instant inicio, Instant fim) {
+        Validator.validarPeriodo(inicio, fim);
+
+        return categoriaRepository.findByCriadoEmBetween(inicio, fim)
+                .stream().map(this::converterParaDetalhadaResponseDTO).toList();
+    }
+
+    // FILTRAR DETALHADAS POR PERÍODO DE ATUALIZAÇÃO
+    @Transactional(readOnly = true)
+    public List<CategoriaDetalhadaResponseDTO> filtrarDetalhadasPorAtualizacao(Instant inicio, Instant fim) {
+
+        Validator.validarPeriodo(inicio, fim);
+
+        return categoriaRepository.findByAtualizadoEmBetween(inicio, fim)
+                .stream().map(this::converterParaDetalhadaResponseDTO).toList();
+    }
+
+    // LISTAR TODAS SIMPLES
+    @Transactional(readOnly = true)
+    public List<CategoriaResponseDTO> listarTodas() {
+
+        return categoriaRepository.findAll()
+                .stream().map(this::converterParaResponseDTO).toList();
+    }
+
+    // BUSCAR SIMPLES POR ID
+    @Transactional(readOnly = true)
+    public CategoriaResponseDTO buscarSimplesPorId(Long id) {
+
+        Categoria categoria = buscarPorId(id, "Categoria");
+
+        return converterParaResponseDTO(categoria);
+    }
+
+    // ATUALIZAÇÃO
+
+    // ATUALIZAR CATEGORIA
+    public CategoriaResponseDTO atualizar(Long id, CategoriaUpdateDTO dto) {
+
+        Validator.validarEntidade(dto, "DTO");
+        Validator.validarString(dto.getNome(), "Nome da categoria");
+        Validator.validarString(dto.getSlug(), "Slug");
+
+        Categoria categoria = buscarPorId(id, "Categoria");
+
+        String nomeNormalizado = dto.getNome().trim();
+        String slugNormalizado = dto.getSlug().trim();
+
+        CategoriaValidator.validarNomeDisponivel(nomeNormalizado, categoria, categoriaRepository);
+
+        CategoriaValidator.validarSlugDisponivel(slugNormalizado, categoria, categoriaRepository);
+
+        modificarCategoria(categoria, dto, nomeNormalizado, slugNormalizado);
+
+        categoriaRepository.save(categoria);
+
+        return converterParaResponseDTO(categoria);
+    }
+
+    // DESATIVAR CATEGORIA
+    public CategoriaResponseDTO desativar(Long id) {
+
+        Categoria categoria = buscarPorId(id, "Categoria");
+
+        if (!categoria.isAtivo()) {
+            throw new IllegalArgumentException(
+                    "Esta categoria já está desativada");
+        }
+
+        categoria.setAtivo(false);
+
+        categoriaRepository.save(categoria);
+
+        return converterParaResponseDTO(categoria);
+    }
+
+    // ATIVAR CATEGORIA
+    public CategoriaResponseDTO ativar(Long id) {
+
+        Categoria categoria = buscarPorId(id, "Categoria");
+
+        if (categoria.isAtivo()) {
+            throw new IllegalArgumentException(
+                    "Esta categoria já está ativa");
+        }
+
+        categoria.setAtivo(true);
+
+        categoriaRepository.save(categoria);
+
+        return converterParaResponseDTO(categoria);
+    }
+
+    // EXCLUSÃO
+
+    // EXCLUIR CATEGORIA DEFINITIVAMENTE
+    public void excluir(Long id) {
+
+        Categoria categoria = buscarPorId(id, "Categoria");
+
+        categoriaRepository.delete(categoria);
+    }
+
+    // CONVERSORES
+
+    // CONVERTER PARA RESPONSE DTO
+    private CategoriaResponseDTO converterParaResponseDTO(Categoria categoria) {
+
+        return new CategoriaResponseDTO(categoria.getId(),
+                categoria.getNome(), categoria.getSlug(),
+                categoria.getDescricao(), categoria.isAtivo());
+    }
+
+    // CONVERTER PARA RESPONSE DETALHADO DTO
+    private CategoriaDetalhadaResponseDTO converterParaDetalhadaResponseDTO(Categoria categoria) {
+
+        return new CategoriaDetalhadaResponseDTO(categoria.getId(),
+                categoria.getNome(), categoria.getSlug(),
+                categoria.getDescricao(), categoria.isAtivo(),
+                categoria.getCriadoEm(), categoria.getAtualizadoEm());
+    }
+
+    // MÉTODOS AUXILIARES
+
+    // CRIAR CATEGORIA
+    private Categoria criarCategoria(CategoriaRequestDTO dto, String nome, String slug) {
+
+        Categoria categoria = new Categoria();
+
+        categoria.setNome(nome);
+        categoria.setSlug(slug);
+        categoria.setDescricao(dto.getDescricao());
+        categoria.setAtivo(true);
+
+        return categoria;
+    }
+
+    // MODIFICAR CATEGORIA
+    private void modificarCategoria(Categoria categoria, CategoriaUpdateDTO dto, String nome,
+            String slug) {
+
+        categoria.setNome(nome);
+        categoria.setSlug(slug);
+        categoria.setDescricao(dto.getDescricao());
+    }
 }
