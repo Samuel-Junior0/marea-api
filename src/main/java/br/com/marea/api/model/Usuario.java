@@ -23,7 +23,7 @@ public class Usuario extends BaseModel {
     @Column(name = "senha_hash", nullable = false)
     private String senhaHash;
 
-    @Column(unique = true, length = 11)
+    @Column(unique = true, length = 11, nullable = false)
     private String cpf;
 
     @Column(length = 20)

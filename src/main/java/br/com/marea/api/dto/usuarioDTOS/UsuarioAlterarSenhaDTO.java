@@ -19,5 +19,6 @@ public class UsuarioAlterarSenhaDTO {
     private String novaSenha;
 
     @NotBlank(message = "A confirmação da senha é obrigatória")
+    @Size(min = 8, max = 64)
     private String confirmarSenha;
 }

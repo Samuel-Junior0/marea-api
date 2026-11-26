@@ -13,4 +13,6 @@ public interface BaseRepository<T extends BaseModel> extends JpaRepository<T, Lo
     List<T> findByCriadoEmBetween(Instant inicio, Instant fim);
 
     List<T> findByAtualizadoEmBetween(Instant inicio, Instant fim);
+
+
 }
