@@ -13,11 +13,13 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -35,6 +37,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api")
 @Tag(name = "Pedidos", description = "Criação, consulta e atualização de status dos pedidos.")
+@SecurityRequirement(name = "bearerAuth")
 public class PedidoController {
 
     private final PedidoService pedidoService;
@@ -46,6 +49,7 @@ public class PedidoController {
     // CADASTRO
 
     @PostMapping("/usuarios/{usuarioId}/pedidos")
+    @PreAuthorize("hasRole('ADMIN') or @acessoService.ehProprietario(#usuarioId)")
     @Operation(
             summary = "Cadastrar pedido",
             description = """
@@ -80,6 +84,7 @@ public class PedidoController {
     // BUSCAS DO USUÁRIO
 
     @GetMapping("/usuarios/{usuarioId}/pedidos")
+    @PreAuthorize("hasRole('ADMIN') or @acessoService.ehProprietario(#usuarioId)")
     @Operation(
             summary = "Listar pedidos do usuário",
             description = "Lista os pedidos do usuário, com filtro opcional por status.")
@@ -108,6 +113,7 @@ public class PedidoController {
     }
 
     @GetMapping("/usuarios/{usuarioId}/pedidos/{pedidoId}")
+    @PreAuthorize("hasRole('ADMIN') or @acessoService.ehProprietario(#usuarioId)")
     @Operation(summary = "Buscar pedido do usuário por ID")
     @ApiResponses({
             @ApiResponse(
@@ -134,6 +140,7 @@ public class PedidoController {
     // BUSCAS ADMINISTRATIVAS
 
     @GetMapping("/pedidos")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(
             summary = "Listar todos os pedidos",
             description = """
@@ -200,6 +207,7 @@ public class PedidoController {
     }
 
     @GetMapping("/pedidos/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Buscar pedido por ID")
     @ApiResponses({
             @ApiResponse(
@@ -219,6 +227,7 @@ public class PedidoController {
     // ATUALIZAÇÃO
 
     @PatchMapping("/pedidos/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(
             summary = "Alterar status do pedido",
             description = """
@@ -249,6 +258,7 @@ public class PedidoController {
     // EXCLUSÃO
 
     @DeleteMapping("/pedidos/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(
             summary = "Excluir pedido",

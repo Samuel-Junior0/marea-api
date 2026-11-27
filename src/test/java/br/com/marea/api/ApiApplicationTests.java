@@ -2,7 +2,9 @@ package br.com.marea.api;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 
+@ActiveProfiles("test")
 @SpringBootTest(properties = {
 		"spring.flyway.enabled=false",
 		"spring.datasource.url=jdbc:h2:mem:api-application-test;DB_CLOSE_DELAY=-1",

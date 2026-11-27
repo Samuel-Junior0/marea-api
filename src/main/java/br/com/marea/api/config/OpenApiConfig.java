@@ -39,13 +39,12 @@ public class OpenApiConfig {
                         .license(new License().name("Uso interno")))
                 .servers(List.of(
                         new Server().url("/").description("Servidor atual")))
-                // Esquema documentado para quando a autenticação JWT for implementada.
                 .components(new Components().addSecuritySchemes("bearerAuth",
                         new SecurityScheme()
                                 .name("bearerAuth")
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")
                                 .bearerFormat("JWT")
-                                .description("JWT (ainda não aplicado nas rotas)")));
+                                .description("Access token JWT obtido em POST /api/auth/login")));
     }
 }

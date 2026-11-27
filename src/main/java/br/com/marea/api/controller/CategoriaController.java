@@ -12,11 +12,13 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -47,6 +49,8 @@ public class CategoriaController {
     // CADASTRO
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Cadastrar categoria")
     @ApiResponses({
             @ApiResponse(
@@ -186,6 +190,8 @@ public class CategoriaController {
     // ATUALIZAÇÃO
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Atualizar categoria")
     @ApiResponses({
             @ApiResponse(
@@ -213,6 +219,8 @@ public class CategoriaController {
     }
 
     @PatchMapping("/{id}/ativar")
+    @PreAuthorize("hasRole('ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Ativar categoria")
     @ApiResponses({
             @ApiResponse(
@@ -233,6 +241,8 @@ public class CategoriaController {
     }
 
     @PatchMapping("/{id}/desativar")
+    @PreAuthorize("hasRole('ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Desativar categoria")
     @ApiResponses({
             @ApiResponse(
@@ -255,6 +265,8 @@ public class CategoriaController {
     // EXCLUSÃO
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(
             summary = "Excluir categoria",

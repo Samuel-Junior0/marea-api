@@ -38,4 +38,7 @@ public class Usuario extends BaseModel {
 
     @Column(nullable = false)
     private boolean ativo = true;
+
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 0;
 }

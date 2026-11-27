@@ -76,6 +76,7 @@ public class UsuarioService extends BaseService<Usuario> {
         }
 
         usuario.setSenhaHash(passwordEncoder.encode(dto.getNovaSenha()));
+        usuario.setTokenVersion(usuario.getTokenVersion() + 1);
 
         usuarioRepository.save(usuario);
     }
@@ -294,6 +295,7 @@ public class UsuarioService extends BaseService<Usuario> {
         }
 
         usuario.setAtivo(false);
+        usuario.setTokenVersion(usuario.getTokenVersion() + 1);
 
         usuarioRepository.save(usuario);
 

@@ -1,13 +1,19 @@
 package br.com.marea.api.exception.handler;
 
+import br.com.marea.api.exception.CredenciaisInvalidasException;
 import br.com.marea.api.exception.InformacaoJaCadastradaException;
 import br.com.marea.api.exception.RecursoNaoEncontradoException;
+import br.com.marea.api.exception.TooManyRequestsException;
 import br.com.marea.api.exception.usuarioException.SenhaIncorretaException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -25,6 +31,41 @@ import java.util.List;
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(CredenciaisInvalidasException.class)
+    public ResponseEntity<ErroResponseDTO> tratarCredenciaisInvalidas(
+            CredenciaisInvalidasException excecao,
+            HttpServletRequest requisicao) {
+
+        return resposta(HttpStatus.UNAUTHORIZED, excecao.getMessage(), requisicao, null);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErroResponseDTO> tratarNaoAutenticado(
+            AuthenticationException excecao,
+            HttpServletRequest requisicao) {
+
+        return resposta(HttpStatus.UNAUTHORIZED, "Autenticação necessária", requisicao, null);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErroResponseDTO> tratarAcessoNegado(
+            AccessDeniedException excecao,
+            HttpServletRequest requisicao) {
+
+        return resposta(HttpStatus.FORBIDDEN, "Acesso negado", requisicao, null);
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErroResponseDTO> tratarMuitasRequisicoes(
+            TooManyRequestsException excecao,
+            HttpServletRequest requisicao) {
+
+        return resposta(HttpStatus.TOO_MANY_REQUESTS, excecao.getMessage(), requisicao, null);
+    }
 
     @ExceptionHandler(RecursoNaoEncontradoException.class)
     public ResponseEntity<ErroResponseDTO> tratarRecursoNaoEncontrado(
@@ -120,6 +161,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErroResponseDTO> tratarErroInesperado(
             Exception excecao,
             HttpServletRequest requisicao) {
+
+        log.error("Erro inesperado ao processar {} {}",
+                requisicao.getMethod(), requisicao.getRequestURI(), excecao);
 
         return resposta(
                 HttpStatus.INTERNAL_SERVER_ERROR,

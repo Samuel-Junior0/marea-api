@@ -14,11 +14,14 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,6 +40,7 @@ import java.util.Locale;
 @RestController
 @RequestMapping("/api/usuarios")
 @Tag(name = "Usuários", description = "Cadastro, consulta, atualização e desativação de usuários.")
+@SecurityRequirement(name = "bearerAuth")
 public class UsuarioController {
 
     private final UsuarioService usuarioService;
@@ -48,6 +52,7 @@ public class UsuarioController {
     // CADASTRO
 
     @PostMapping("/clientes")
+    @SecurityRequirements
     @Operation(
             summary = "Cadastrar cliente",
             description = "Cria um novo usuário com perfil CLIENTE.")
@@ -76,6 +81,7 @@ public class UsuarioController {
     }
 
     @PostMapping("/admins")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(
             summary = "Cadastrar administrador",
             description = "Cria um novo usuário com perfil ADMIN.")
@@ -106,6 +112,7 @@ public class UsuarioController {
     // BUSCAS
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(
             summary = "Listar usuários",
             description = """
@@ -193,6 +200,7 @@ public class UsuarioController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or @acessoService.ehProprietario(#id)")
     @Operation(summary = "Buscar usuário por ID")
     @ApiResponses({
             @ApiResponse(
@@ -212,6 +220,7 @@ public class UsuarioController {
     // ATUALIZAÇÃO
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or @acessoService.ehProprietario(#id)")
     @Operation(
             summary = "Atualizar usuário",
             description = "Atualiza nome, e-mail e telefone do usuário.")
@@ -241,6 +250,7 @@ public class UsuarioController {
     }
 
     @PatchMapping("/{id}/senha")
+    @PreAuthorize("@acessoService.ehProprietario(#id)")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(
             summary = "Alterar senha",
@@ -264,6 +274,7 @@ public class UsuarioController {
     }
 
     @PatchMapping("/{id}/desativar")
+    @PreAuthorize("hasRole('ADMIN') or @acessoService.ehProprietario(#id)")
     @Operation(
             summary = "Desativar usuário",
             description = "Marca o usuário como inativo (exclusão lógica).")
