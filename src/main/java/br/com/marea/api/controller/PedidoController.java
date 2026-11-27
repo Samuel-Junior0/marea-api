@@ -1,0 +1,270 @@
+package br.com.marea.api.controller;
+
+import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
+import br.com.marea.api.dto.pedidoDTOS.PedidoRequestDTO;
+import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
+import br.com.marea.api.dto.pedidoDTOS.PedidoStatusUpdateDTO;
+import br.com.marea.api.exception.handler.ErroResponseDTO;
+import br.com.marea.api.service.PedidoService;
+import br.com.marea.api.util.enuns.StatusPedido;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Instant;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+@Tag(name = "Pedidos", description = "Criação, consulta e atualização de status dos pedidos.")
+public class PedidoController {
+
+    private final PedidoService pedidoService;
+
+    public PedidoController(PedidoService pedidoService) {
+        this.pedidoService = pedidoService;
+    }
+
+    // CADASTRO
+
+    @PostMapping("/usuarios/{usuarioId}/pedidos")
+    @Operation(
+            summary = "Cadastrar pedido",
+            description = """
+                    Cria um pedido para o usuário informado, reservando o estoque
+                    dos produtos e calculando subtotal, frete e total.
+                    """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "201",
+                    description = "Pedido criado",
+                    content = @Content(schema = @Schema(implementation = PedidoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Itens inválidos, estoque insuficiente ou usuário inativo",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Usuário, endereço ou produto não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public ResponseEntity<PedidoResponseDTO> cadastrar(
+            @PathVariable Long usuarioId,
+            @Valid @RequestBody PedidoRequestDTO dto) {
+
+        PedidoResponseDTO criado = pedidoService.cadastrar(usuarioId, dto);
+
+        return ResponseEntity
+                .created(ControllerSupport.locationAtual(criado.getId()))
+                .body(criado);
+    }
+
+    // BUSCAS DO USUÁRIO
+
+    @GetMapping("/usuarios/{usuarioId}/pedidos")
+    @Operation(
+            summary = "Listar pedidos do usuário",
+            description = "Lista os pedidos do usuário, com filtro opcional por status.")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Pedidos encontrados",
+                    content = @Content(array = @ArraySchema(
+                            schema = @Schema(implementation = PedidoDetalhadoResponseDTO.class)))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Status inválido",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Usuário não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public List<PedidoDetalhadoResponseDTO> listarPorUsuario(
+            @PathVariable Long usuarioId,
+            @RequestParam(required = false) StatusPedido status) {
+
+        return pedidoService.filtrarDetalhadosPorUsuario(usuarioId).stream()
+                .filter(pedido -> status == null || pedido.getStatus() == status)
+                .toList();
+    }
+
+    @GetMapping("/usuarios/{usuarioId}/pedidos/{pedidoId}")
+    @Operation(summary = "Buscar pedido do usuário por ID")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Pedido encontrado",
+                    content = @Content(schema = @Schema(
+                            implementation = PedidoDetalhadoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Pedido não pertence ao usuário informado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Pedido não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public PedidoDetalhadoResponseDTO buscarPorUsuario(
+            @PathVariable Long usuarioId,
+            @PathVariable Long pedidoId) {
+
+        return pedidoService.buscarDetalhadoPorUsuarioEId(usuarioId, pedidoId);
+    }
+
+    // BUSCAS ADMINISTRATIVAS
+
+    @GetMapping("/pedidos")
+    @Operation(
+            summary = "Listar todos os pedidos",
+            description = """
+                    Lista todos os pedidos com filtros opcionais e combináveis.
+
+                    Filtros disponíveis: status e período
+                    (criadoDe/criadoAte ou atualizadoDe/atualizadoAte).
+                    """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Pedidos encontrados",
+                    content = @Content(array = @ArraySchema(
+                            schema = @Schema(implementation = PedidoDetalhadoResponseDTO.class)))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Status inválido ou período incompleto",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public List<PedidoDetalhadoResponseDTO> listar(
+            @RequestParam(required = false) StatusPedido status,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant criadoDe,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant criadoAte,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoDe,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoAte) {
+
+        boolean porCriacao = ControllerSupport.periodoInformado(criadoDe, criadoAte);
+        boolean porAtualizacao = ControllerSupport.periodoInformado(atualizadoDe, atualizadoAte);
+
+        ControllerSupport.validarPeriodoUnico(porCriacao, porAtualizacao);
+
+        if (porCriacao) {
+            ControllerSupport.validarPeriodo(criadoDe, criadoAte);
+        }
+        if (porAtualizacao) {
+            ControllerSupport.validarPeriodo(atualizadoDe, atualizadoAte);
+        }
+
+        List<PedidoDetalhadoResponseDTO> base;
+
+        if (porCriacao) {
+            base = pedidoService.filtrarDetalhadosPorCriacao(criadoDe, criadoAte);
+        } else if (porAtualizacao) {
+            base = pedidoService.filtrarDetalhadosPorAtualizacao(atualizadoDe, atualizadoAte);
+        } else if (status != null) {
+            base = pedidoService.filtrarDetalhadosPorStatus(status);
+        } else {
+            base = pedidoService.listarTodosDetalhados();
+        }
+
+        return base.stream()
+                .filter(pedido -> status == null || pedido.getStatus() == status)
+                .filter(pedido -> !porCriacao
+                        || ControllerSupport.dentroDoPeriodo(
+                                pedido.getCriadoEm(), criadoDe, criadoAte))
+                .filter(pedido -> !porAtualizacao
+                        || ControllerSupport.dentroDoPeriodo(
+                                pedido.getAtualizadoEm(), atualizadoDe, atualizadoAte))
+                .toList();
+    }
+
+    @GetMapping("/pedidos/{id}")
+    @Operation(summary = "Buscar pedido por ID")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Pedido encontrado",
+                    content = @Content(schema = @Schema(
+                            implementation = PedidoDetalhadoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Pedido não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public PedidoDetalhadoResponseDTO buscar(@PathVariable Long id) {
+        return pedidoService.buscarDetalhadoPorId(id);
+    }
+
+    // ATUALIZAÇÃO
+
+    @PatchMapping("/pedidos/{id}/status")
+    @Operation(
+            summary = "Alterar status do pedido",
+            description = """
+                    Altera o status respeitando as transições permitidas.
+                    Ao cancelar, o estoque dos itens é restaurado.
+                    """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Status alterado",
+                    content = @Content(schema = @Schema(implementation = PedidoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Status inválido ou transição não permitida",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Pedido não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public PedidoResponseDTO alterarStatus(
+            @PathVariable Long id,
+            @Valid @RequestBody PedidoStatusUpdateDTO dto) {
+
+        return pedidoService.alterarStatus(id, dto);
+    }
+
+    // EXCLUSÃO
+
+    @DeleteMapping("/pedidos/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(
+            summary = "Excluir pedido",
+            description = "Exclui definitivamente um pedido cancelado.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Pedido excluído"),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Somente pedidos cancelados podem ser excluídos",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Pedido não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public void excluir(@PathVariable Long id) {
+        pedidoService.excluir(id);
+    }
+}

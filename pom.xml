@@ -55,6 +55,13 @@
 			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
 
+		<!-- Documentação da API (Swagger UI / OpenAPI) -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>3.2.1</version>
+		</dependency>
+
 		<!-- Banco em memória para os testes -->
 		<dependency>
 			<groupId>com.h2database</groupId>

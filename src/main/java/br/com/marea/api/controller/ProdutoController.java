@@ -1,0 +1,319 @@
+package br.com.marea.api.controller;
+
+import br.com.marea.api.dto.produtoDTOS.ProdutoDetalhadoResponseDTO;
+import br.com.marea.api.dto.produtoDTOS.ProdutoRequestDTO;
+import br.com.marea.api.dto.produtoDTOS.ProdutoResponseDTO;
+import br.com.marea.api.dto.produtoDTOS.ProdutoUpdateDTO;
+import br.com.marea.api.exception.handler.ErroResponseDTO;
+import br.com.marea.api.service.ProdutoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+
+@RestController
+@RequestMapping("/api/produtos")
+@Tag(name = "Produtos", description = "Catálogo de produtos e seus filtros de busca.")
+public class ProdutoController {
+
+    private final ProdutoService produtoService;
+
+    public ProdutoController(ProdutoService produtoService) {
+        this.produtoService = produtoService;
+    }
+
+    // CADASTRO
+
+    @PostMapping
+    @Operation(summary = "Cadastrar produto")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "201",
+                    description = "Produto cadastrado",
+                    content = @Content(schema = @Schema(implementation = ProdutoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Dados inválidos ou categoria inativa",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Categoria não encontrada",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "Slug já cadastrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public ResponseEntity<ProdutoResponseDTO> cadastrar(
+            @Valid @RequestBody ProdutoRequestDTO dto) {
+
+        ProdutoResponseDTO criado = produtoService.cadastrar(dto);
+
+        return ResponseEntity
+                .created(ControllerSupport.location("/api/produtos", criado.getId()))
+                .body(criado);
+    }
+
+    // BUSCAS
+
+    @GetMapping
+    @Operation(
+            summary = "Listar produtos",
+            description = """
+                    Lista produtos com filtros opcionais e combináveis.
+
+                    Filtros disponíveis: nome, ativo, categoriaId, faixa de preço
+                    (precoMin/precoMax, sempre em par) e período
+                    (criadoDe/criadoAte ou atualizadoDe/atualizadoAte).
+                    """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Produtos encontrados",
+                    content = @Content(array = @ArraySchema(
+                            schema = @Schema(implementation = ProdutoDetalhadoResponseDTO.class)))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Filtro inválido, faixa de preço incompleta ou período incompleto",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public List<ProdutoDetalhadoResponseDTO> listar(
+            @RequestParam(required = false) String nome,
+            @RequestParam(required = false) Boolean ativo,
+            @RequestParam(required = false) Long categoriaId,
+            @RequestParam(required = false) BigDecimal precoMin,
+            @RequestParam(required = false) BigDecimal precoMax,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant criadoDe,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant criadoAte,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoDe,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoAte) {
+
+        String nomeFiltro = ControllerSupport.textoOpcional(nome, "Nome do produto");
+
+        boolean porPreco = precoMin != null || precoMax != null;
+
+        if (porPreco) {
+            validarFaixaDePreco(precoMin, precoMax);
+        }
+
+        boolean porCriacao = ControllerSupport.periodoInformado(criadoDe, criadoAte);
+        boolean porAtualizacao = ControllerSupport.periodoInformado(atualizadoDe, atualizadoAte);
+
+        ControllerSupport.validarPeriodoUnico(porCriacao, porAtualizacao);
+
+        if (porCriacao) {
+            ControllerSupport.validarPeriodo(criadoDe, criadoAte);
+        }
+        if (porAtualizacao) {
+            ControllerSupport.validarPeriodo(atualizadoDe, atualizadoAte);
+        }
+
+        List<ProdutoDetalhadoResponseDTO> base;
+
+        if (porCriacao) {
+            base = produtoService.filtrarDetalhadosPorCriacao(criadoDe, criadoAte);
+        } else if (porAtualizacao) {
+            base = produtoService.filtrarDetalhadosPorAtualizacao(atualizadoDe, atualizadoAte);
+        } else if (porPreco) {
+            base = produtoService.filtrarDetalhadosPorPreco(precoMin, precoMax);
+        } else if (categoriaId != null) {
+            base = produtoService.filtrarDetalhadosPorCategoria(categoriaId);
+        } else if (ativo != null) {
+            base = produtoService.filtrarDetalhadosPorAtivo(ativo);
+        } else if (nomeFiltro != null) {
+            base = produtoService.filtrarDetalhadosPorNome(nomeFiltro);
+        } else {
+            base = produtoService.listarTodosDetalhados();
+        }
+
+        String nomeBusca = nomeFiltro == null ? null : nomeFiltro.toLowerCase(Locale.ROOT);
+
+        return base.stream()
+                .filter(produto -> nomeBusca == null
+                        || produto.getNome().toLowerCase(Locale.ROOT).contains(nomeBusca))
+                .filter(produto -> ativo == null || produto.isAtivo() == ativo)
+                .filter(produto -> categoriaId == null
+                        || categoriaId.equals(produto.getCategoriaId()))
+                .filter(produto -> !porPreco
+                        || (produto.getPreco().compareTo(precoMin) >= 0
+                        && produto.getPreco().compareTo(precoMax) <= 0))
+                .filter(produto -> !porCriacao
+                        || ControllerSupport.dentroDoPeriodo(
+                                produto.getCriadoEm(), criadoDe, criadoAte))
+                .filter(produto -> !porAtualizacao
+                        || ControllerSupport.dentroDoPeriodo(
+                                produto.getAtualizadoEm(), atualizadoDe, atualizadoAte))
+                .toList();
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Buscar produto por ID")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Produto encontrado",
+                    content = @Content(schema = @Schema(
+                            implementation = ProdutoDetalhadoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Produto não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public ProdutoDetalhadoResponseDTO buscar(@PathVariable Long id) {
+        return produtoService.buscarDetalhadoPorId(id);
+    }
+
+    @GetMapping("/slug/{slug}")
+    @Operation(summary = "Buscar produto por slug")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Produto encontrado",
+                    content = @Content(schema = @Schema(
+                            implementation = ProdutoDetalhadoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Produto não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public ProdutoDetalhadoResponseDTO buscarPorSlug(@PathVariable String slug) {
+        return produtoService.buscarDetalhadoPorSlug(slug);
+    }
+
+    // ATUALIZAÇÃO
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Atualizar produto")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Produto atualizado",
+                    content = @Content(schema = @Schema(implementation = ProdutoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Dados inválidos ou categoria inativa",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Produto ou categoria não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "Slug já cadastrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public ProdutoResponseDTO atualizar(
+            @PathVariable Long id,
+            @Valid @RequestBody ProdutoUpdateDTO dto) {
+
+        return produtoService.atualizar(id, dto);
+    }
+
+    @PatchMapping("/{id}/ativar")
+    @Operation(summary = "Ativar produto")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Produto ativado",
+                    content = @Content(schema = @Schema(implementation = ProdutoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Produto já está ativo",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Produto não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public ProdutoResponseDTO ativar(@PathVariable Long id) {
+        return produtoService.ativar(id);
+    }
+
+    @PatchMapping("/{id}/desativar")
+    @Operation(summary = "Desativar produto")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Produto desativado",
+                    content = @Content(schema = @Schema(implementation = ProdutoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Produto já está desativado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Produto não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public ProdutoResponseDTO desativar(@PathVariable Long id) {
+        return produtoService.desativar(id);
+    }
+
+    // EXCLUSÃO
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(
+            summary = "Excluir produto",
+            description = "Exclui definitivamente um produto sem itens de pedido vinculados.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Produto excluído"),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Produto vinculado a itens de pedido",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Produto não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public void excluir(@PathVariable Long id) {
+        produtoService.excluir(id);
+    }
+
+    // MÉTODOS AUXILIARES
+
+    private void validarFaixaDePreco(BigDecimal precoMinimo, BigDecimal precoMaximo) {
+
+        if (precoMinimo == null || precoMaximo == null) {
+            throw new IllegalArgumentException(
+                    "Informe os dois preços do filtro (mínimo e máximo)");
+        }
+
+        if (precoMinimo.signum() < 0 || precoMaximo.signum() < 0) {
+            throw new IllegalArgumentException("Os preços não podem ser negativos");
+        }
+
+        if (precoMinimo.compareTo(precoMaximo) > 0) {
+            throw new IllegalArgumentException(
+                    "O preço mínimo não pode ser maior que o preço máximo");
+        }
+    }
+}
