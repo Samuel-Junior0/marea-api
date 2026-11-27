@@ -11,6 +11,6 @@ public class UsuarioResponseDTO {
     private Long id;
     private String nome;
     private String email;
-    private TipoPerfil tipoUsuario;
+    private TipoPerfil tipoPerfil;
     private boolean ativo;
 }

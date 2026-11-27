@@ -168,7 +168,7 @@ class SecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(corpo))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.tipoUsuario").value("ADMIN"));
+                .andExpect(jsonPath("$.tipoPerfil").value("ADMIN"));
     }
 
     @Test

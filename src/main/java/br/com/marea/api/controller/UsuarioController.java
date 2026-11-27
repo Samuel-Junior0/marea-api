@@ -188,7 +188,7 @@ public class UsuarioController {
                         || usuario.getNome().toLowerCase(Locale.ROOT).contains(nomeBusca))
                 .filter(usuario -> telefoneFiltro == null
                         || telefoneFiltro.equals(usuario.getTelefone()))
-                .filter(usuario -> perfil == null || usuario.getTipoUsuario() == perfil)
+                .filter(usuario -> perfil == null || usuario.getTipoPerfil() == perfil)
                 .filter(usuario -> ativo == null || usuario.isAtivo() == ativo)
                 .filter(usuario -> !porCriacao
                         || ControllerSupport.dentroDoPeriodo(

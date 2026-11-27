@@ -78,7 +78,7 @@ public class CategoriaService extends BaseService<Categoria> {
 
         Validator.validarString(slug, "Slug");
 
-        return categoriaRepository.findBySlug(slug.trim())
+        return categoriaRepository.findBySlugIgnoreCase(slug.trim())
                 .orElseThrow(() ->
                         new RecursoNaoEncontradoException("Categoria não encontrada com o slug: " + slug));
     }

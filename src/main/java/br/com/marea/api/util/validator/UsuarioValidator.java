@@ -62,8 +62,7 @@ public class UsuarioValidator {
 
         if (!dto.getNovaSenha().equals(dto.getConfirmarSenha())) {
 
-            throw new SenhaIncorretaException(
-                    "A confirmação da nova senha não corresponde");
+            throw new SenhaIncorretaException("A confirmação da nova senha não corresponde");
         }
     }
 }

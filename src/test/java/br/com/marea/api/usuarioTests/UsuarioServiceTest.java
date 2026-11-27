@@ -4,6 +4,7 @@ package br.com.marea.api.usuarioTests;
 import br.com.marea.api.ApiApplication;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioAlterarSenhaDTO;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioRequestDTO;
+import br.com.marea.api.dto.usuarioDTOS.UsuarioResponseDTO;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioUpdateDTO;
 import br.com.marea.api.model.Usuario;
 import br.com.marea.api.repository.UsuarioRepository;
@@ -179,7 +180,7 @@ public class UsuarioServiceTest {
         // 3. BUSCA POR E-MAIL
         // ==========================================
 
-        Usuario usuarioEncontrado =
+        UsuarioResponseDTO usuarioEncontrado =
                 usuarioService.buscarPorEmail(emailCliente);
 
         verificar(usuarioEncontrado != null, "Buscar usuário por e-mail");

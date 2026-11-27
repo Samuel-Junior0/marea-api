@@ -62,7 +62,7 @@ class UsuarioControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost/api/usuarios/1"))
                 .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.tipoUsuario").value("CLIENTE"));
+                .andExpect(jsonPath("$.tipoPerfil").value("CLIENTE"));
     }
 
     @Test

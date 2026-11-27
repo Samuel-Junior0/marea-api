@@ -11,9 +11,13 @@ public interface CategoriaRepository extends BaseRepository<Categoria> {
 
     Optional<Categoria> findBySlug(String slug);
 
+    Optional<Categoria> findBySlugIgnoreCase(String slug);
+
     boolean existsByNomeIgnoreCase(String nome);
 
     boolean existsBySlug(String slug);
+
+    boolean existsBySlugIgnoreCase(String slug);
 
     List<Categoria> findByAtivo(boolean ativo);
 

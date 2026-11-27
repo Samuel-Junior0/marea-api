@@ -25,7 +25,7 @@ public class CategoriaValidator {
         Validator.validarString(slug, "Slug");
         Validator.validarEntidade(categoriaRepository, "Repositório de categorias");
 
-        if (categoriaRepository.existsBySlug(slug)) {
+        if (categoriaRepository.existsBySlugIgnoreCase(slug)) {
             throw new InformacaoJaCadastradaException("Este slug já está cadastrado");
         }
     }
@@ -50,7 +50,8 @@ public class CategoriaValidator {
         Validator.validarEntidade(categoria, "Categoria");
         Validator.validarEntidade(categoriaRepository, "Repositório de categorias");
 
-        if (!slug.equals(categoria.getSlug()) && categoriaRepository.existsBySlug(slug)) {
+        if (!slug.equalsIgnoreCase(categoria.getSlug())
+                && categoriaRepository.existsBySlugIgnoreCase(slug)) {
 
             throw new InformacaoJaCadastradaException("Este slug já está cadastrado");
         }
