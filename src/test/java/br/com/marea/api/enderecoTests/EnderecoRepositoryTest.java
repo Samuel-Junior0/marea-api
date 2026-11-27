@@ -1,5 +1,5 @@
 
-package br.com.marea.api;
+package br.com.marea.api.enderecoTests;
 
 import br.com.marea.api.model.Endereco;
 import br.com.marea.api.model.Usuario;

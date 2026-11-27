@@ -30,4 +30,14 @@ public class EnderecoValidator {
         }
     }
 
+    // VALIDAR ENDEREÇO UTILIZADO EM PEDIDOS
+    public static void validarEnderecoSemPedidos(boolean possuiPedidos, String operacao) {
+
+        if (possuiPedidos) {
+            throw new IllegalArgumentException(
+                    "Este endereço já foi utilizado em pedidos e não pode ser " + operacao
+                            + "; desative-o e cadastre um novo endereço");
+        }
+    }
+
 }

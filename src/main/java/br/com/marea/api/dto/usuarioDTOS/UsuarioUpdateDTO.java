@@ -13,12 +13,12 @@ import lombok.Setter;
 public class UsuarioUpdateDTO {
 
     @NotBlank
-    @Size(min = 3, max = 150)
+    @Size(min = 3, max = 120)
     private String nome;
 
     @NotBlank
     @Email
-    @Size(max = 150)
+    @Size(max = 160)
     private String email;
 
     @Size(max = 20)

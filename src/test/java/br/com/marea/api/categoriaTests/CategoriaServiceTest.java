@@ -1,6 +1,7 @@
 
-package br.com.marea.api;
+package br.com.marea.api.categoriaTests;
 
+import br.com.marea.api.ApiApplication;
 import br.com.marea.api.dto.CategoriaDTOS.CategoriaRequestDTO;
 import br.com.marea.api.dto.CategoriaDTOS.CategoriaUpdateDTO;
 import br.com.marea.api.dto.CategoriaDTOS.CategoriaResponseDTO;

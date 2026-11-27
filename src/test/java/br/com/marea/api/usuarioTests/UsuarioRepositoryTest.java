@@ -1,4 +1,4 @@
-package br.com.marea.api;
+package br.com.marea.api.usuarioTests;
 
 import br.com.marea.api.model.Usuario;
 import br.com.marea.api.repository.UsuarioRepository;

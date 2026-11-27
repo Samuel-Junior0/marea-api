@@ -14,7 +14,7 @@ public class EnderecoUpdateDTO {
     private String apelido;
 
     @NotBlank
-    @Size(max = 150)
+    @Size(max = 120)
     private String destinatario;
 
     @NotBlank
@@ -22,7 +22,7 @@ public class EnderecoUpdateDTO {
     private String cep;
 
     @NotBlank
-    @Size(max = 150)
+    @Size(max = 160)
     private String logradouro;
 
     @NotBlank

@@ -19,13 +19,13 @@ public class Endereco extends BaseModel {
     @Column(length = 50)
     private String apelido;
 
-    @Column(nullable = false, length = 150)
+    @Column(nullable = false, length = 120)
     private String destinatario;
 
     @Column(nullable = false, length = 8)
     private String cep;
 
-    @Column(nullable = false, length = 150)
+    @Column(nullable = false, length = 160)
     private String logradouro;
 
     @Column(nullable = false, length = 20)

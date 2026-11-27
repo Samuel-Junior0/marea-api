@@ -1,6 +1,7 @@
 
-package br.com.marea.api;
+package br.com.marea.api.enderecoTests;
 
+import br.com.marea.api.ApiApplication;
 import br.com.marea.api.dto.enderecoDTOS.EnderecoRequestDTO;
 import br.com.marea.api.dto.enderecoDTOS.EnderecoUpdateDTO;
 import br.com.marea.api.dto.enderecoDTOS.EnderecoResponseDTO;

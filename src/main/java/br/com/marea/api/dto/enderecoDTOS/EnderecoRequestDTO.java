@@ -14,7 +14,7 @@ public class EnderecoRequestDTO {
     private String apelido;
 
     @NotBlank(message = "O nome do destinatário é obrigatório")
-    @Size(max = 150, message = "O destinatário deve ter no máximo 150 caracteres")
+    @Size(max = 120, message = "O destinatário deve ter no máximo 120 caracteres")
     private String destinatario;
 
     @NotBlank(message = "O CEP é obrigatório")
@@ -24,7 +24,7 @@ public class EnderecoRequestDTO {
     private String cep;
 
     @NotBlank(message = "O logradouro é obrigatório")
-    @Size(max = 150, message = "O logradouro deve ter no máximo 150 caracteres")
+    @Size(max = 160, message = "O logradouro deve ter no máximo 160 caracteres")
     private String logradouro;
 
     @NotBlank(message = "O número é obrigatório")

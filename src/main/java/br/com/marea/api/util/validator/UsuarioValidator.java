@@ -38,6 +38,10 @@ public class UsuarioValidator {
     // VALIDAR CPF JÁ CADASTRADO
     public static void validarCpfCadastrado(String cpf, UsuarioRepository usuarioRepository) {
 
+        if (cpf == null || cpf.isBlank()) {
+            return;
+        }
+
         Validator.validarString(cpf, "CPF");
         Validator.validarEntidade(usuarioRepository, "Repositório de usuários");
 

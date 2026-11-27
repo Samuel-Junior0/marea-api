@@ -10,6 +10,7 @@ import br.com.marea.api.exception.RecursoNaoEncontradoException;
 
 import br.com.marea.api.model.Categoria;
 import br.com.marea.api.repository.CategoriaRepository;
+import br.com.marea.api.repository.ProdutoRepository;
 
 import br.com.marea.api.util.validator.CategoriaValidator;
 import br.com.marea.api.util.validator.Validator;
@@ -25,12 +26,15 @@ import java.util.List;
 public class CategoriaService extends BaseService<Categoria> {
 
     private final CategoriaRepository categoriaRepository;
+    private final ProdutoRepository produtoRepository;
 
-    public CategoriaService(CategoriaRepository categoriaRepository) {
+    public CategoriaService(CategoriaRepository categoriaRepository,
+            ProdutoRepository produtoRepository) {
 
         super(categoriaRepository);
 
         this.categoriaRepository = categoriaRepository;
+        this.produtoRepository = produtoRepository;
     }
 
     // CADASTRO
@@ -254,6 +258,9 @@ public class CategoriaService extends BaseService<Categoria> {
     public void excluir(Long id) {
 
         Categoria categoria = buscarPorId(id, "Categoria");
+
+        CategoriaValidator.validarCategoriaSemProdutos(
+                produtoRepository.existsByCategoriaId(id));
 
         categoriaRepository.delete(categoria);
     }

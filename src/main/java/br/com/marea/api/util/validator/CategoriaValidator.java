@@ -55,4 +55,13 @@ public class CategoriaValidator {
             throw new InformacaoJaCadastradaException("Este slug já está cadastrado");
         }
     }
+
+    // VALIDAR EXCLUSÃO DE CATEGORIA COM PRODUTOS
+    public static void validarCategoriaSemProdutos(boolean possuiProdutos) {
+
+        if (possuiProdutos) {
+            throw new IllegalArgumentException(
+                    "Esta categoria possui produtos cadastrados e não pode ser excluída; desative-a");
+        }
+    }
 }

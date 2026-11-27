@@ -9,6 +9,7 @@ import br.com.marea.api.exception.RecursoNaoEncontradoException;
 import br.com.marea.api.model.Endereco;
 import br.com.marea.api.model.Usuario;
 import br.com.marea.api.repository.EnderecoRepository;
+import br.com.marea.api.repository.PedidoRepository;
 import br.com.marea.api.repository.UsuarioRepository;
 import br.com.marea.api.util.validator.Validator;
 import br.com.marea.api.util.validator.EnderecoValidator;
@@ -24,14 +25,17 @@ public class EnderecoService extends BaseService<Endereco> {
 
     private final EnderecoRepository enderecoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final PedidoRepository pedidoRepository;
 
     public EnderecoService(
             EnderecoRepository enderecoRepository,
-            UsuarioRepository usuarioRepository
+            UsuarioRepository usuarioRepository,
+            PedidoRepository pedidoRepository
     ) {
         super(enderecoRepository);
         this.enderecoRepository = enderecoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.pedidoRepository = pedidoRepository;
     }
 
     // CADASTRO
@@ -210,6 +214,9 @@ public class EnderecoService extends BaseService<Endereco> {
             throw new IllegalArgumentException("Não é possível atualizar um endereço desativado");
         }
 
+        EnderecoValidator.validarEnderecoSemPedidos(
+                pedidoRepository.existsByEnderecoId(enderecoId), "alterado");
+
         if (Boolean.TRUE.equals(dto.getPrincipal())) {
             removerPrincipalAnterior(usuarioId, enderecoId);
         }
@@ -282,6 +289,9 @@ public class EnderecoService extends BaseService<Endereco> {
 
     public void excluir(Long usuarioId, Long enderecoId) {
         Endereco endereco = buscarEnderecoDoUsuario(usuarioId, enderecoId);
+
+        EnderecoValidator.validarEnderecoSemPedidos(
+                pedidoRepository.existsByEnderecoId(enderecoId), "excluído");
 
         enderecoRepository.delete(endereco);
     }

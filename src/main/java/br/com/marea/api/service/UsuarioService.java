@@ -325,7 +325,7 @@ public class UsuarioService extends BaseService<Usuario> {
 
         usuario.setNome(dto.getNome().trim());
         usuario.setEmail(email);
-        usuario.setTelefone(normalizarTelefone(dto.getTelefone()));
+        usuario.setTelefone(normalizarOpcional(dto.getTelefone()));
     }
 
     // CADASTRAR USUÁRIO
@@ -335,13 +335,11 @@ public class UsuarioService extends BaseService<Usuario> {
         Validator.validarString(dto.getNome(), "Nome");
         Validator.validarString(dto.getEmail(), "E-mail");
         Validator.validarString(dto.getSenha(), "Senha");
-        Validator.validarString(dto.getCpf(), "CPF");
-        Validator.validarString(dto.getTelefone(), "Telefone");
         Validator.validarEntidade(tipoPerfil, "Tipo de perfil");
 
         String emailNormalizado = dto.getEmail().trim().toLowerCase(Locale.ROOT);
 
-        String cpfNormalizado = dto.getCpf().trim();
+        String cpfNormalizado = normalizarOpcional(dto.getCpf());
 
         UsuarioValidator.validarEmailCadastrado(emailNormalizado, usuarioRepository);
 
@@ -364,19 +362,19 @@ public class UsuarioService extends BaseService<Usuario> {
         usuario.setEmail(email);
         usuario.setSenhaHash(passwordEncoder.encode(dto.getSenha()));
         usuario.setCpf(cpf);
-        usuario.setTelefone(normalizarTelefone(dto.getTelefone()));
+        usuario.setTelefone(normalizarOpcional(dto.getTelefone()));
         usuario.setTipoPerfil(tipoPerfil);
 
         return usuario;
     }
 
-    // NORMALIZAR TELEFONE
-    private String normalizarTelefone(String telefone) {
+    // NORMALIZAR CAMPO OPCIONAL
+    private String normalizarOpcional(String valor) {
 
-        if (telefone == null || telefone.isBlank()) {
+        if (valor == null || valor.isBlank()) {
             return null;
         }
 
-        return telefone.trim();
+        return valor.trim();
     }
 }

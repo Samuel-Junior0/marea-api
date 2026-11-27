@@ -1,5 +1,5 @@
 
-package br.com.marea.api;
+package br.com.marea.api.categoriaTests;
 
 import br.com.marea.api.model.Categoria;
 import br.com.marea.api.repository.CategoriaRepository;

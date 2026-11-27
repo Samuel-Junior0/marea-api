@@ -1,6 +1,7 @@
 
-package br.com.marea.api;
+package br.com.marea.api.usuarioTests;
 
+import br.com.marea.api.ApiApplication;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioAlterarSenhaDTO;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioRequestDTO;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioUpdateDTO;
@@ -150,18 +151,14 @@ public class UsuarioServiceTest {
                 "Impedir cadastro com senha vazia"
         );
 
-        verificarFalha(
-                () -> usuarioService.cadastrarCliente(
-                        novoUsuario("Cliente Teste", emailCliente + "w",
-                                "Senha123", "", "11777777772")),
-                "Impedir cadastro com CPF vazio"
+        var clienteSemDocumento = usuarioService.cadastrarCliente(
+                novoUsuario("Cliente Sem Documento", emailCliente + "w",
+                        "Senha123", null, null)
         );
 
-        verificarFalha(
-                () -> usuarioService.cadastrarCliente(
-                        novoUsuario("Cliente Teste", emailCliente + "v",
-                                "Senha123", gerarCpf(), "")),
-                "Impedir cadastro com telefone vazio"
+        verificar(
+                clienteSemDocumento != null,
+                "Cadastrar cliente sem CPF e telefone (campos opcionais)"
         );
 
         verificarFalha(
