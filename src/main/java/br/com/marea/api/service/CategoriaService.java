@@ -78,7 +78,7 @@ public class CategoriaService extends BaseService<Categoria> {
 
         Validator.validarString(slug, "Slug");
 
-        return categoriaRepository.findBySlug(slug.trim())
+        return categoriaRepository.findBySlug(slug.trim().toLowerCase())
                 .orElseThrow(() ->
                         new RecursoNaoEncontradoException("Categoria não encontrada com o slug: " + slug));
     }
@@ -117,7 +117,7 @@ public class CategoriaService extends BaseService<Categoria> {
     @Transactional(readOnly = true)
     public CategoriaDetalhadaResponseDTO buscarDetalhadaPorNome(String nome) {
 
-        Categoria categoria = buscarPorNome(nome);
+        Categoria categoria = buscarPorNome(nome.toLowerCase());
 
         return converterParaDetalhadaResponseDTO(categoria);
     }
@@ -126,7 +126,7 @@ public class CategoriaService extends BaseService<Categoria> {
     @Transactional(readOnly = true)
     public CategoriaDetalhadaResponseDTO buscarDetalhadaPorSlug(String slug) {
 
-        Categoria categoria = buscarPorSlug(slug);
+        Categoria categoria = buscarPorSlug(slug.toLowerCase());
 
         return converterParaDetalhadaResponseDTO(categoria);
     }
@@ -204,8 +204,8 @@ public class CategoriaService extends BaseService<Categoria> {
 
         Categoria categoria = buscarPorId(id, "Categoria");
 
-        String nomeNormalizado = dto.getNome().trim();
-        String slugNormalizado = dto.getSlug().trim();
+        String nomeNormalizado = dto.getNome().trim().toLowerCase();
+        String slugNormalizado = dto.getSlug().trim().toLowerCase();
 
         CategoriaValidator.validarNomeDisponivel(nomeNormalizado, categoria, categoriaRepository);
 
@@ -291,9 +291,9 @@ public class CategoriaService extends BaseService<Categoria> {
 
         Categoria categoria = new Categoria();
 
-        categoria.setNome(nome);
-        categoria.setSlug(slug);
-        categoria.setDescricao(dto.getDescricao());
+        categoria.setNome(nome.toLowerCase());
+        categoria.setSlug(slug.toLowerCase());
+        categoria.setDescricao(dto.getDescricao().toLowerCase());
         categoria.setAtivo(true);
 
         return categoria;

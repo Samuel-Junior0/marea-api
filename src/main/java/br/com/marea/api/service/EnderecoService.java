@@ -44,6 +44,9 @@ public class EnderecoService extends BaseService<Endereco> {
         Validator.validarId(usuarioId);
         Validator.validarEntidade(dto, "DTO");
 
+        EnderecoValidator.validarCep(dto.getCep());
+        EnderecoValidator.validarUf(dto.getUf());
+
         Usuario usuario = buscarUsuario(usuarioId);
         EnderecoValidator.validarUsuario(usuario);
 
@@ -99,13 +102,9 @@ public class EnderecoService extends BaseService<Endereco> {
 
     @Transactional(readOnly = true)
     public List<EnderecoResponseDTO> filtrarPorCep(String cep) {
-        Validator.validarString(cep, "CEP");
+        EnderecoValidator.validarCep(cep);
 
-        if (!cep.matches("\\d{8}")) {
-            throw new IllegalArgumentException("O CEP deve conter exatamente 8 números");
-        }
-
-        return enderecoRepository.findByCep(cep)
+        return enderecoRepository.findByCep(cep.trim())
                 .stream()
                 .map(this::converterParaResponse)
                 .toList();
@@ -123,11 +122,7 @@ public class EnderecoService extends BaseService<Endereco> {
 
     @Transactional(readOnly = true)
     public List<EnderecoResponseDTO> filtrarPorUf(String uf) {
-        Validator.validarString(uf, "UF");
-
-        if (!uf.matches("[a-zA-Z]{2}")) {
-            throw new IllegalArgumentException("A UF deve conter exatamente 2 letras");
-        }
+        EnderecoValidator.validarUf(uf);
 
         return enderecoRepository.findByUfIgnoreCase(uf.trim())
                 .stream()
@@ -173,12 +168,9 @@ public class EnderecoService extends BaseService<Endereco> {
         buscarUsuario(usuarioId);
         Validator.validarPeriodo(inicio, fim);
 
-        return enderecoRepository.findByUsuarioId(usuarioId)
+        return enderecoRepository.findByUsuarioIdAndCriadoEmBetween(
+                        usuarioId, inicio, fim)
                 .stream()
-                .filter(endereco ->
-                        !endereco.getCriadoEm().isBefore(inicio)
-                                && !endereco.getCriadoEm().isAfter(fim)
-                )
                 .map(this::converterParaDetalhado)
                 .toList();
     }
@@ -189,13 +181,11 @@ public class EnderecoService extends BaseService<Endereco> {
         buscarUsuario(usuarioId);
         Validator.validarPeriodo(inicio, fim);
 
-        return enderecoRepository.findByUsuarioId(usuarioId)
+        return enderecoRepository.findByUsuarioIdAndAtualizadoEmBetween(
+                        usuarioId, inicio, fim)
                 .stream()
-                .filter(endereco ->
-                        !endereco.getAtualizadoEm().isBefore(inicio)
-                                && !endereco.getAtualizadoEm().isAfter(fim)
-                )
-                .map(this::converterParaDetalhado).toList();
+                .map(this::converterParaDetalhado)
+                .toList();
     }
 
     // ATUALIZAÇÃO
@@ -204,6 +194,9 @@ public class EnderecoService extends BaseService<Endereco> {
         Validator.validarId(usuarioId);
         Validator.validarId(enderecoId);
         Validator.validarEntidade(dto, "DTO");
+
+        EnderecoValidator.validarCep(dto.getCep());
+        EnderecoValidator.validarUf(dto.getUf());
 
         Usuario usuario = buscarUsuario(usuarioId);
         EnderecoValidator.validarUsuario(usuario);
@@ -358,12 +351,12 @@ public class EnderecoService extends BaseService<Endereco> {
         Endereco endereco = new Endereco();
 
         endereco.setUsuario(usuario);
-        endereco.setApelido(normalizarOpcional(dto.getApelido()));
+        endereco.setApelido(Validator.normalizarOpcional(dto.getApelido()));
         endereco.setDestinatario(dto.getDestinatario().trim());
         endereco.setCep(dto.getCep().trim());
         endereco.setLogradouro(dto.getLogradouro().trim());
         endereco.setNumero(dto.getNumero().trim());
-        endereco.setComplemento(normalizarOpcional(dto.getComplemento()));
+        endereco.setComplemento(Validator.normalizarOpcional(dto.getComplemento()));
         endereco.setBairro(dto.getBairro().trim());
         endereco.setCidade(dto.getCidade().trim());
         endereco.setUf(dto.getUf().trim().toUpperCase());
@@ -375,12 +368,12 @@ public class EnderecoService extends BaseService<Endereco> {
 
     private void modificarEndereco(Endereco endereco, EnderecoUpdateDTO dto
     ) {
-        endereco.setApelido(normalizarOpcional(dto.getApelido()));
+        endereco.setApelido(Validator.normalizarOpcional(dto.getApelido()));
         endereco.setDestinatario(dto.getDestinatario().trim());
         endereco.setCep(dto.getCep().trim());
         endereco.setLogradouro(dto.getLogradouro().trim());
         endereco.setNumero(dto.getNumero().trim());
-        endereco.setComplemento(normalizarOpcional(dto.getComplemento()));
+        endereco.setComplemento(Validator.normalizarOpcional(dto.getComplemento()));
         endereco.setBairro(dto.getBairro().trim());
         endereco.setCidade(dto.getCidade().trim());
         endereco.setUf(dto.getUf().trim().toUpperCase());

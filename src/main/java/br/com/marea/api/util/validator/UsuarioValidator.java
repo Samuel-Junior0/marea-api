@@ -57,13 +57,12 @@ public class UsuarioValidator {
 
         Validator.validarEntidade(dto, "DTO");
 
-        Validator.validarString(dto.getNovaSenha(), "Nova senha");
-        Validator.validarString(dto.getConfirmarSenha(), "Confirmação da senha");
+        Validator.validarString(dto.getNovaSenha().trim(), "Nova senha");
+        Validator.validarString(dto.getConfirmarSenha().trim(), "Confirmação da senha");
 
-        if (!dto.getNovaSenha().equals(dto.getConfirmarSenha())) {
+        if (!dto.getNovaSenha().trim().equals(dto.getConfirmarSenha().trim())) {
 
-            throw new SenhaIncorretaException(
-                    "A confirmação da nova senha não corresponde");
+            throw new SenhaIncorretaException("A confirmação da nova senha não corresponde");
         }
     }
 }

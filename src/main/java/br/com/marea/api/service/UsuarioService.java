@@ -57,20 +57,19 @@ public class UsuarioService extends BaseService<Usuario> {
     public void alterarSenha(Long id, UsuarioAlterarSenhaDTO dto) {
 
         Validator.validarEntidade(dto, "DTO");
-        Validator.validarString(dto.getSenhaAtual(), "Senha atual");
+        Validator.validarString(dto.getSenhaAtual().trim(), "Senha atual");
 
         UsuarioValidator.validarNovaSenha(dto);
 
         Usuario usuario = buscarPorId(id, "Usuário");
 
-        if (!passwordEncoder.matches(
-                dto.getSenhaAtual(), usuario.getSenhaHash())) {
+        if (!passwordEncoder.matches(dto.getSenhaAtual().trim(), usuario.getSenhaHash())) {
 
             throw new SenhaIncorretaException(
                     "A senha atual está incorreta");
         }
 
-        if (passwordEncoder.matches(dto.getNovaSenha(), usuario.getSenhaHash())) {
+        if (passwordEncoder.matches(dto.getNovaSenha().trim(), usuario.getSenhaHash())) {
 
             throw new SenhaIncorretaException("A nova senha não pode ser igual à senha atual");
         }
@@ -84,61 +83,69 @@ public class UsuarioService extends BaseService<Usuario> {
 
     // BUSCAR POR EMAIL
     @Transactional(readOnly = true)
-    public Usuario buscarPorEmail(String email) {
-
-        Validator.validarString(email, "E-mail");
-
-        String emailNormalizado = email.trim().toLowerCase(Locale.ROOT);
-
-        return usuarioRepository.findByEmail(emailNormalizado)
-                .orElseThrow(() ->
-                        new RecursoNaoEncontradoException("Usuário não encontrado com o e-mail: " + emailNormalizado));
+    public UsuarioResponseDTO buscarPorEmail(String email) {
+        return converterParaResponseDTO(buscarEntidadePorEmail(email));
     }
 
     // FILTROS SIMPLES
 
     // FILTRAR POR NOME
     @Transactional(readOnly = true)
-    public List<Usuario> filtrarPorNome(String nome) {
+    public List<UsuarioResponseDTO> filtrarPorNome(String nome) {
 
         Validator.validarString(nome, "Nome");
 
         return usuarioRepository.findByNomeContainingIgnoreCase(
-                nome.trim());
+                        nome.trim())
+                .stream()
+                .map(this::converterParaResponseDTO)
+                .toList();
     }
 
     // FILTRAR POR TELEFONE
     @Transactional(readOnly = true)
-    public List<Usuario> filtrarPorTelefone(String telefone) {
+    public List<UsuarioResponseDTO> filtrarPorTelefone(String telefone) {
 
         Validator.validarString(telefone, "Telefone");
 
-        return usuarioRepository.findByTelefone(telefone.trim());
+        return usuarioRepository.findByTelefone(telefone.trim())
+                .stream()
+                .map(this::converterParaResponseDTO)
+                .toList();
     }
 
     // FILTRAR POR PERFIL
     @Transactional(readOnly = true)
-    public List<Usuario> filtrarPorPerfil(TipoPerfil tipoPerfil) {
+    public List<UsuarioResponseDTO> filtrarPorPerfil(TipoPerfil tipoPerfil) {
 
         Validator.validarEntidade(tipoPerfil, "Tipo de perfil");
 
-        return usuarioRepository.findByTipoPerfil(tipoPerfil);
+        return usuarioRepository.findByTipoPerfil(tipoPerfil)
+                .stream()
+                .map(this::converterParaResponseDTO)
+                .toList();
     }
 
     // FILTRAR POR SITUAÇÃO
     @Transactional(readOnly = true)
-    public List<Usuario> filtrarPorAtivo(boolean ativo) {
+    public List<UsuarioResponseDTO> filtrarPorAtivo(boolean ativo) {
 
-        return usuarioRepository.findByAtivo(ativo);
+        return usuarioRepository.findByAtivo(ativo)
+                .stream()
+                .map(this::converterParaResponseDTO)
+                .toList();
     }
 
     // FILTRAR POR PERFIL E SITUAÇÃO
     @Transactional(readOnly = true)
-    public List<Usuario> filtrarPorPerfilEAtivo(TipoPerfil tipoPerfil, boolean ativo) {
+    public List<UsuarioResponseDTO> filtrarPorPerfilEAtivo(TipoPerfil tipoPerfil, boolean ativo) {
 
         Validator.validarEntidade(tipoPerfil, "Tipo de perfil");
 
-        return usuarioRepository.findByTipoPerfilAndAtivo(tipoPerfil, ativo);
+        return usuarioRepository.findByTipoPerfilAndAtivo(tipoPerfil, ativo)
+                .stream()
+                .map(this::converterParaResponseDTO)
+                .toList();
     }
 
     // BUSCAS DETALHADAS
@@ -155,17 +162,17 @@ public class UsuarioService extends BaseService<Usuario> {
     // BUSCAR DETALHADO POR EMAIL
     @Transactional(readOnly = true)
     public UsuarioDetalhadoResponseDTO buscarDetalhadoPorEmail(String email) {
+        return converterParaDetalhadoResponseDTO(buscarEntidadePorEmail(email));
+    }
 
-        Validator.validarString(email, "E-mail");
+    // LISTAR TODOS SIMPLES
+    @Transactional(readOnly = true)
+    public List<UsuarioResponseDTO> listarTodosSimples() {
 
-        String emailNormalizado = email.trim().toLowerCase(Locale.ROOT);
-
-        Usuario usuario = usuarioRepository.findByEmail(emailNormalizado)
-                .orElseThrow(() ->
-                        new RecursoNaoEncontradoException("Usuário não encontrado com o e-mail: "
-                                        + emailNormalizado));
-
-        return converterParaDetalhadoResponseDTO(usuario);
+        return usuarioRepository.findAll()
+                .stream()
+                .map(this::converterParaResponseDTO)
+                .toList();
     }
 
     // LISTAR TODOS DETALHADAMENTE
@@ -267,14 +274,9 @@ public class UsuarioService extends BaseService<Usuario> {
 
         Usuario usuario = buscarPorId(id, "Usuário");
 
-        String emailNormalizado = dto.getEmail()
-                .trim()
-                .toLowerCase(Locale.ROOT);
+        String emailNormalizado = dto.getEmail().trim().toLowerCase(Locale.ROOT);
 
-        UsuarioValidator.validarEmailDisponivel(
-                emailNormalizado,
-                usuario,
-                usuarioRepository);
+        UsuarioValidator.validarEmailDisponivel(emailNormalizado, usuario, usuarioRepository);
 
         modificarUsuario(usuario, dto, emailNormalizado);
 
@@ -294,6 +296,22 @@ public class UsuarioService extends BaseService<Usuario> {
         }
 
         usuario.setAtivo(false);
+
+        usuarioRepository.save(usuario);
+
+        return converterParaResponseDTO(usuario);
+    }
+
+    // ATIVAR USUÁRIO
+    public UsuarioResponseDTO ativarUsuario(Long id) {
+
+        Usuario usuario = buscarPorId(id, "Usuário");
+
+        if (usuario.isAtivo()) {
+            throw new IllegalArgumentException("Este usuário já está ativo");
+        }
+
+        usuario.setAtivo(true);
 
         usuarioRepository.save(usuario);
 
@@ -321,11 +339,25 @@ public class UsuarioService extends BaseService<Usuario> {
 
 
     // MÉTODOS AUXILIARES
+
+    // BUSCAR ENTIDADE POR E-MAIL
+    private Usuario buscarEntidadePorEmail(String email) {
+
+        Validator.validarString(email, "E-mail");
+
+        String emailNormalizado = email.trim().toLowerCase(Locale.ROOT);
+
+        return usuarioRepository.findByEmail(emailNormalizado)
+                .orElseThrow(() ->
+                        new RecursoNaoEncontradoException(
+                                "Usuário não encontrado com o e-mail: " + emailNormalizado));
+    }
+
     private void modificarUsuario(Usuario usuario, UsuarioUpdateDTO dto, String email) {
 
-        usuario.setNome(dto.getNome().trim());
+        usuario.setNome(dto.getNome());
         usuario.setEmail(email);
-        usuario.setTelefone(normalizarOpcional(dto.getTelefone()));
+        usuario.setTelefone(Validator.normalizarOpcional(dto.getTelefone()));
     }
 
     // CADASTRAR USUÁRIO
@@ -339,7 +371,7 @@ public class UsuarioService extends BaseService<Usuario> {
 
         String emailNormalizado = dto.getEmail().trim().toLowerCase(Locale.ROOT);
 
-        String cpfNormalizado = normalizarOpcional(dto.getCpf());
+        String cpfNormalizado = Validator.normalizarOpcional(dto.getCpf());
 
         UsuarioValidator.validarEmailCadastrado(emailNormalizado, usuarioRepository);
 
@@ -360,21 +392,11 @@ public class UsuarioService extends BaseService<Usuario> {
 
         usuario.setNome(dto.getNome().trim());
         usuario.setEmail(email);
-        usuario.setSenhaHash(passwordEncoder.encode(dto.getSenha()));
+        usuario.setSenhaHash(passwordEncoder.encode(dto.getSenha().trim()));
         usuario.setCpf(cpf);
-        usuario.setTelefone(normalizarOpcional(dto.getTelefone()));
+        usuario.setTelefone(Validator.normalizarOpcional(dto.getTelefone()));
         usuario.setTipoPerfil(tipoPerfil);
 
         return usuario;
-    }
-
-    // NORMALIZAR CAMPO OPCIONAL
-    private String normalizarOpcional(String valor) {
-
-        if (valor == null || valor.isBlank()) {
-            return null;
-        }
-
-        return valor.trim();
     }
 }

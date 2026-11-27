@@ -40,4 +40,13 @@ public class Validator {
             throw new IllegalArgumentException("O ID deve ser maior que zero");
         }
     }
+
+    public static String normalizarOpcional(String valor) {
+
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+
+        return valor.trim();
+    }
 }

@@ -40,4 +40,24 @@ public class EnderecoValidator {
         }
     }
 
+    // VALIDAR CEP
+    public static void validarCep(String cep) {
+
+        Validator.validarString(cep, "CEP");
+
+        if (!cep.trim().matches("\\d{8}")) {
+            throw new IllegalArgumentException("O CEP deve conter exatamente 8 números");
+        }
+    }
+
+    // VALIDAR UF
+    public static void validarUf(String uf) {
+
+        Validator.validarString(uf, "UF");
+
+        if (!uf.trim().matches("[a-zA-Z]{2}")) {
+            throw new IllegalArgumentException("A UF deve conter exatamente 2 letras");
+        }
+    }
+
 }

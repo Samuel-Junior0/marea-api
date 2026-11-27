@@ -14,7 +14,7 @@ public class UsuarioDetalhadoResponseDTO {
     private String email;
     private String cpf;
     private String telefone;
-    private TipoPerfil tipoUsuario;
+    private TipoPerfil tipoPerfil;
     private boolean ativo;
     private Instant criadoEm;
     private Instant atualizadoEm;
