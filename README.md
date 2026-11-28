@@ -1,0 +1,612 @@
+# Marea API
+
+API REST do e-commerce **Marea**, responsável por usuários, endereços, categorias, produtos e pedidos.
+
+O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT stateless, **Spring Data JPA**, **Flyway** e **PostgreSQL**. A documentação interativa é gerada com **OpenAPI/Swagger UI**.
+
+> Status: em desenvolvimento. A suíte atual tem **140 testes automatizados**, todos passando com `./mvnw test`.
+
+---
+
+## Sumário
+
+- [Visão geral](#visão-geral)
+- [Tecnologias](#tecnologias)
+- [Funcionalidades](#funcionalidades)
+- [Arquitetura](#arquitetura)
+- [Pré-requisitos](#pré-requisitos)
+- [Configuração](#configuração)
+- [Como executar](#como-executar)
+- [Testes](#testes)
+- [Autenticação e autorização](#autenticação-e-autorização)
+- [Endpoints](#endpoints)
+- [Exemplos de uso](#exemplos-de-uso)
+- [Formato de erro](#formato-de-erro)
+- [Banco de dados e migrations](#banco-de-dados-e-migrations)
+- [Estrutura do projeto](#estrutura-do-projeto)
+- [Limitações e decisões](#limitações-e-decisões)
+- [Licença](#licença)
+
+---
+
+## Visão geral
+
+A Marea API expõe endpoints para:
+
+- cadastro e gerenciamento de usuários (`CLIENTE` e `ADMIN`);
+- endereços vinculados a usuários;
+- categorias e produtos do catálogo;
+- pedidos com itens, cálculo de subtotal/frete/total e controle de status;
+- autenticação por e-mail e senha com access token JWT;
+- autorização por perfil e por proprietário do recurso.
+
+O catálogo (`GET /api/produtos/**` e `GET /api/categorias/**`) é público. As operações de escrita e as rotas administrativas exigem autenticação e perfil `ADMIN`.
+
+---
+
+## Tecnologias
+
+| Tecnologia | Uso |
+|---|---|
+| Java 21 | Linguagem e runtime |
+| Spring Boot 4.2.0 | Base da aplicação |
+| Spring Web MVC | API REST |
+| Spring Security | Autenticação e autorização |
+| Spring Data JPA / Hibernate | Persistência |
+| Flyway | Migrations do banco |
+| PostgreSQL / Supabase | Banco de dados principal |
+| H2 | Banco em memória nos testes |
+| jjwt 0.13.0 | Geração e validação de JWT |
+| Springdoc OpenAPI 3.2.1 | Swagger UI e JSON OpenAPI |
+| Lombok | Redução de boilerplate |
+| Maven Wrapper | Build e execução |
+
+---
+
+## Funcionalidades
+
+- CRUD de categorias, produtos e endereços.
+- Cadastro, consulta, atualização e desativação de usuários (não há exclusão de usuário).
+- Criação e consulta de pedidos por usuário.
+- Consulta administrativa de todos os pedidos.
+- Transições de status de pedido com regras de negócio.
+- Controle de estoque na criação e no cancelamento de pedidos.
+- Soft delete (`ativo = false`) para usuários, endereços, categorias e produtos.
+- Exclusão definitiva apenas quando permitido pelas regras de negócio.
+- Filtros combináveis por nome, status, período, faixa de preço, entre outros.
+- Respostas de erro padronizadas.
+- Documentação Swagger com esquema `bearerAuth`.
+- Testes de repositório, service, controller e segurança.
+
+---
+
+## Arquitetura
+
+A aplicação segue uma organização em camadas:
+
+```text
+Controller  ->  Service  ->  Repository  ->  PostgreSQL
+     |             |
+     |             +-- Validators / regras de negócio
+     +-- DTOs de entrada e saída
+```
+
+- **Controllers** recebem as requisições, validam parâmetros e delegam para os services.
+- **Services** concentram as regras de negócio e transações.
+- **Repositories** usam Spring Data JPA.
+- **DTOs** evitam expor entidades JPA diretamente.
+- **Security** contém JWT, filtro de autenticação, user details, autorização por proprietário e rate limit de login.
+
+---
+
+## Pré-requisitos
+
+- **JDK 21** instalado.
+- **PostgreSQL 15+** ou uma instância **Supabase**.
+- Não é necessário instalar Maven: use o wrapper `./mvnw`.
+
+Para os exemplos com `curl`/`jq`, ter essas ferramentas também ajuda, mas é opcional.
+
+---
+
+## Configuração
+
+### 1. Criar o arquivo `.env`
+
+O `application.properties` importa automaticamente um arquivo `.env` na raiz do projeto:
+
+```properties
+spring.config.import=optional:file:.env[.properties]
+```
+
+Crie o arquivo a partir do exemplo:
+
+```bash
+cp .env.example .env
+```
+
+Depois preencha os valores reais.
+
+### 2. Variáveis de ambiente
+
+| Variável | Obrigatória | Padrão | Descrição |
+|---|---:|---|---|
+| `DB_HOST` | Sim | — | Host do PostgreSQL/Supabase |
+| `DB_PORT` | Não | `5432` | Porta do banco |
+| `DB_NAME` | Não | `postgres` | Nome do banco |
+| `DB_USER` | Sim | — | Usuário do banco |
+| `DB_PASSWORD` | Sim | — | Senha do banco |
+| `DB_SSLMODE` | Não | `disable` (dev) / `require` (prod) | Modo SSL da conexão |
+| `JWT_SECRET` | Sim | — | Segredo HMAC do JWT, com no mínimo **32 bytes** |
+| `CORS_ALLOWED_ORIGINS` | Não | `http://localhost:5173,http://localhost:3000` | Origens permitidas, separadas por vírgula |
+| `ADMIN_EMAIL` | Não | — | E-mail do primeiro ADMIN criado no bootstrap |
+| `ADMIN_PASSWORD` | Não | — | Senha do primeiro ADMIN |
+| `PORT` | Não | `8080` | Porta HTTP da aplicação |
+| `SPRING_PROFILES_ACTIVE` | Não | — | Profile ativo (`dev`, `prod`, `test`) |
+
+> O segredo JWT é validado na inicialização: se tiver menos de 32 bytes, a aplicação não sobe. Para gerar um segredo forte:
+>
+> ```bash
+> openssl rand -base64 48
+> ```
+
+### 3. Profiles
+
+| Profile | Banco | Características |
+|---|---|---|
+| padrão | PostgreSQL | Flyway ativo, `ddl-auto=validate` |
+| `dev` | PostgreSQL | SQL exibido no log |
+| `prod` | PostgreSQL | `DB_SSLMODE=require` por padrão e SQL desativado |
+| `test` | H2 em memória | Flyway desativado, `ddl-auto=create-drop` |
+
+> O arquivo `application-dev.properties` está no `.gitignore`; ele existe apenas no ambiente local. Em um clone novo, o profile `dev` funciona com a configuração base e sem o log de SQL.
+
+Exemplos:
+
+```bash
+SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
+SPRING_PROFILES_ACTIVE=prod ./mvnw spring-boot:run
+```
+
+### 4. Primeiro ADMIN
+
+Em bancos novos, o `AdminBootstrap` cria o primeiro usuário `ADMIN` se:
+
+- `ADMIN_EMAIL` e `ADMIN_PASSWORD` estiverem preenchidos;
+- ainda não existir nenhum usuário `ADMIN`;
+- o e-mail informado ainda não pertencer a outro usuário.
+
+Se as variáveis não forem informadas, o bootstrap é ignorado. O bootstrap **não executa no profile `test`**.
+
+> Depois que o primeiro ADMIN existe, novos administradores podem ser criados por `POST /api/usuarios/admins`, que exige um token `ADMIN`.
+
+---
+
+## Como executar
+
+Na raiz do projeto:
+
+```bash
+./mvnw spring-boot:run
+```
+
+A aplicação sobe em `http://localhost:8080` por padrão.
+
+Para gerar o JAR e executar:
+
+```bash
+./mvnw clean package
+java -jar target/marea-api-0.0.1-SNAPSHOT.jar
+```
+
+### Documentação interativa
+
+- Swagger UI: `http://localhost:8080/swagger-ui.html`
+- JSON OpenAPI: `http://localhost:8080/v3/api-docs`
+- Health check: `http://localhost:8080/actuator/health`
+
+No Swagger, use o botão **Authorize** e informe apenas o token JWT retornado pelo login.
+
+---
+
+## Testes
+
+A suíte usa JUnit 5, MockMvc, H2 e o profile `test`. Não é necessário configurar PostgreSQL nem `.env` para rodar os testes.
+
+```bash
+./mvnw test
+```
+
+Cobertura atual:
+
+- testes de repositório;
+- testes de service;
+- testes de controller com `MockMvc`;
+- testes de JWT (claims, expiração e assinatura inválida);
+- testes de integração de segurança (401, 403, IDOR, usuário inativo, revogação de token e rate limit);
+- testes de regressão de categorias (busca `IgnoreCase` e cadastro sem descrição).
+
+Resultado esperado: **140 testes, 0 falhas**.
+
+---
+
+## Autenticação e autorização
+
+### Login
+
+```http
+POST /api/auth/login
+Content-Type: application/json
+```
+
+```json
+{
+  "email": "admin@marea.com.br",
+  "senha": "sua-senha"
+}
+```
+
+Resposta `200 OK`:
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiJ9...",
+  "tipo": "Bearer",
+  "expiraEm": "2026-11-27T15:30:00Z",
+  "usuario": {
+    "id": 1,
+    "nome": "Administrador",
+    "email": "admin@marea.com.br",
+    "tipoPerfil": "ADMIN",
+    "ativo": true,
+    "criadoEm": "2026-11-27T12:00:00Z",
+    "atualizadoEm": "2026-11-27T12:00:00Z"
+  }
+}
+```
+
+### Uso do token
+
+Envie o token no header:
+
+```http
+Authorization: Bearer <token>
+```
+
+O access token tem validade de **30 minutos**. Não há refresh token: ao expirar, faça login novamente.
+
+### Revogação
+
+Cada usuário possui um campo `token_version`. O valor é incrementado quando:
+
+- a senha é alterada;
+- o usuário é desativado.
+
+Tokens antigos passam a ser rejeitados. Usuários inativos também não conseguem autenticar, mesmo com um token ainda não expirado.
+
+### Rate limit de login
+
+- **5 falhas** em uma janela de **15 minutos** por combinação de e-mail normalizado + IP.
+- A 6ª tentativa retorna `429 Too Many Requests`.
+- Um login bem-sucedido limpa o contador daquela combinação.
+
+O controle é **em memória e por instância**. Em ambiente com múltiplas instâncias, use Redis/Bucket4j ou solução equivalente.
+
+### Matriz de acesso
+
+| Recurso | Público | `CLIENTE` | `ADMIN` |
+|---|---:|---:|---:|
+| `POST /api/auth/login` | Sim | — | — |
+| `GET /api/auth/me` | Não | Próprio | Próprio |
+| `POST /api/usuarios/clientes` | Sim | — | — |
+| `POST /api/usuarios/admins` | Não | Não | Sim |
+| `GET /api/usuarios` | Não | Não | Sim |
+| `GET /api/usuarios/{id}` | Não | Próprio | Qualquer |
+| `PUT /api/usuarios/{id}` | Não | Próprio | Qualquer |
+| `PATCH /api/usuarios/{id}/senha` | Não | Próprio | Próprio |
+| `PATCH /api/usuarios/{id}/desativar` | Não | Próprio | Qualquer |
+| Endereços do usuário | Não | Próprios | Qualquer |
+| Pedidos do usuário | Não | Próprios | Qualquer |
+| Rotas administrativas de pedidos | Não | Não | Sim |
+| Leitura de categorias/produtos | Sim | — | — |
+| Escrita de categorias/produtos | Não | Não | Sim |
+
+> O `ADMIN` tem acesso total. Um `CLIENTE` só acessa recursos vinculados ao próprio `usuarioId`. A alteração de senha é permitida apenas ao próprio usuário, nem mesmo para outro `ADMIN`.
+
+---
+
+## Endpoints
+
+### Autenticação
+
+| Método | Endpoint | Acesso | Descrição |
+|---|---|---|---|
+| `POST` | `/api/auth/login` | Público | Autentica e retorna o access token |
+| `GET` | `/api/auth/me` | Autenticado | Retorna o usuário do token |
+
+### Usuários
+
+| Método | Endpoint | Acesso | Descrição |
+|---|---|---|---|
+| `POST` | `/api/usuarios/clientes` | Público | Cadastra um `CLIENTE` |
+| `POST` | `/api/usuarios/admins` | `ADMIN` | Cadastra um `ADMIN` |
+| `GET` | `/api/usuarios` | `ADMIN` | Lista usuários com filtros |
+| `GET` | `/api/usuarios/{id}` | Dono ou `ADMIN` | Busca usuário por ID |
+| `PUT` | `/api/usuarios/{id}` | Dono ou `ADMIN` | Atualiza nome, e-mail e telefone |
+| `PATCH` | `/api/usuarios/{id}/senha` | Dono | Altera a senha |
+| `PATCH` | `/api/usuarios/{id}/desativar` | Dono ou `ADMIN` | Desativa o usuário |
+
+Filtros de `GET /api/usuarios`:
+
+- `nome`, `telefone`, `perfil` (`CLIENTE`/`ADMIN`), `ativo`;
+- `criadoDe`/`criadoAte` ou `atualizadoDe`/`atualizadoAte` (ISO-8601, sempre em par).
+
+### Endereços
+
+Prefixo: `/api/usuarios/{usuarioId}/enderecos`. Todas as rotas exigem que o solicitante seja o dono do usuário ou `ADMIN`.
+
+| Método | Endpoint | Descrição |
+|---|---|---|
+| `POST` | `/api/usuarios/{usuarioId}/enderecos` | Cadastra endereço |
+| `GET` | `/api/usuarios/{usuarioId}/enderecos` | Lista endereços com filtros |
+| `GET` | `/api/usuarios/{usuarioId}/enderecos/{enderecoId}` | Busca endereço |
+| `GET` | `/api/usuarios/{usuarioId}/enderecos/principal` | Busca o endereço principal |
+| `PUT` | `/api/usuarios/{usuarioId}/enderecos/{enderecoId}` | Atualiza endereço |
+| `PATCH` | `/api/usuarios/{usuarioId}/enderecos/{enderecoId}/principal` | Define como principal |
+| `PATCH` | `/api/usuarios/{usuarioId}/enderecos/{enderecoId}/ativar` | Ativa endereço |
+| `PATCH` | `/api/usuarios/{usuarioId}/enderecos/{enderecoId}/desativar` | Desativa endereço |
+| `DELETE` | `/api/usuarios/{usuarioId}/enderecos/{enderecoId}` | Exclui endereço sem pedidos vinculados |
+
+Filtros de listagem: `ativo`, `cep`, `cidade`, `uf`, `criadoDe`/`criadoAte`, `atualizadoDe`/`atualizadoAte`.
+
+### Categorias
+
+| Método | Endpoint | Acesso | Descrição |
+|---|---|---|---|
+| `POST` | `/api/categorias` | `ADMIN` | Cadastra categoria |
+| `GET` | `/api/categorias` | Público | Lista categorias com filtros |
+| `GET` | `/api/categorias/{id}` | Público | Busca por ID |
+| `GET` | `/api/categorias/slug/{slug}` | Público | Busca por slug |
+| `PUT` | `/api/categorias/{id}` | `ADMIN` | Atualiza categoria |
+| `PATCH` | `/api/categorias/{id}/ativar` | `ADMIN` | Ativa categoria |
+| `PATCH` | `/api/categorias/{id}/desativar` | `ADMIN` | Desativa categoria |
+| `DELETE` | `/api/categorias/{id}` | `ADMIN` | Exclui categoria sem produtos |
+
+Filtros de listagem: `nome`, `ativo`, `criadoDe`/`criadoAte`, `atualizadoDe`/`atualizadoAte`.
+
+### Produtos
+
+| Método | Endpoint | Acesso | Descrição |
+|---|---|---|---|
+| `POST` | `/api/produtos` | `ADMIN` | Cadastra produto |
+| `GET` | `/api/produtos` | Público | Lista produtos com filtros |
+| `GET` | `/api/produtos/{id}` | Público | Busca por ID |
+| `GET` | `/api/produtos/slug/{slug}` | Público | Busca por slug |
+| `PUT` | `/api/produtos/{id}` | `ADMIN` | Atualiza produto |
+| `PATCH` | `/api/produtos/{id}/ativar` | `ADMIN` | Ativa produto |
+| `PATCH` | `/api/produtos/{id}/desativar` | `ADMIN` | Desativa produto |
+| `DELETE` | `/api/produtos/{id}` | `ADMIN` | Exclui produto sem itens de pedido |
+
+Filtros de listagem: `nome`, `ativo`, `categoriaId`, `precoMin`/`precoMax` (sempre em par), `criadoDe`/`criadoAte`, `atualizadoDe`/`atualizadoAte`.
+
+### Pedidos
+
+| Método | Endpoint | Acesso | Descrição |
+|---|---|---|---|
+| `POST` | `/api/usuarios/{usuarioId}/pedidos` | Dono ou `ADMIN` | Cria pedido |
+| `GET` | `/api/usuarios/{usuarioId}/pedidos` | Dono ou `ADMIN` | Lista pedidos do usuário |
+| `GET` | `/api/usuarios/{usuarioId}/pedidos/{pedidoId}` | Dono ou `ADMIN` | Busca pedido do usuário |
+| `GET` | `/api/pedidos` | `ADMIN` | Lista todos os pedidos |
+| `GET` | `/api/pedidos/{id}` | `ADMIN` | Busca pedido por ID |
+| `PATCH` | `/api/pedidos/{id}/status` | `ADMIN` | Altera status |
+| `DELETE` | `/api/pedidos/{id}` | `ADMIN` | Exclui pedido cancelado |
+
+Filtros:
+
+- pedidos do usuário: `status`;
+- todos os pedidos (`ADMIN`): `status`, `criadoDe`/`criadoAte`, `atualizadoDe`/`atualizadoAte`.
+
+Status possíveis:
+
+```text
+AGUARDANDO_PAGAMENTO -> PAGO -> EM_SEPARACAO -> ENVIADO -> ENTREGUE
+        |                  |            |
+        +------------------+------------+--> CANCELADO
+```
+
+Transições permitidas:
+
+- `AGUARDANDO_PAGAMENTO` → `PAGO` ou `CANCELADO`;
+- `PAGO` → `EM_SEPARACAO` ou `CANCELADO`;
+- `EM_SEPARACAO` → `ENVIADO` ou `CANCELADO`;
+- `ENVIADO` → `ENTREGUE` (não pode ser cancelado);
+- `ENTREGUE` e `CANCELADO` são estados finais.
+
+Regras principais:
+
+- o pedido precisa ter ao menos um item;
+- o mesmo produto não pode aparecer duas vezes;
+- o endereço precisa pertencer ao usuário e estar ativo;
+- o produto precisa estar ativo e com estoque suficiente;
+- o preço unitário é copiado do produto no momento da compra;
+- ao cancelar, o estoque é restaurado;
+- apenas pedidos `CANCELADO` podem ser excluídos.
+
+---
+
+## Exemplos de uso
+
+### 1. Login e captura do token
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@marea.com.br","senha":"sua-senha"}' \
+  | jq -r '.token')
+```
+
+### 2. Consultar o usuário autenticado
+
+```bash
+curl http://localhost:8080/api/auth/me \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### 3. Cadastrar uma categoria
+
+```bash
+curl -X POST http://localhost:8080/api/categorias \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nome": "Suéteres",
+    "slug": "sueteres",
+    "descricao": "Roupas de inverno"
+  }'
+```
+
+### 4. Cadastrar um produto
+
+```bash
+curl -X POST http://localhost:8080/api/produtos \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "categoriaId": 1,
+    "nome": "Suéter de Lã",
+    "slug": "sueter-de-la",
+    "descricao": "Suéter macio para o inverno",
+    "preco": 199.90,
+    "estoque": 10,
+    "imagemUrl": "https://exemplo.com/sueter.jpg"
+  }'
+```
+
+### 5. Criar um pedido
+
+```bash
+curl -X POST http://localhost:8080/api/usuarios/1/pedidos \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "enderecoId": 1,
+    "frete": 19.90,
+    "itens": [
+      { "produtoId": 1, "quantidade": 2 }
+    ]
+  }'
+```
+
+Criações bem-sucedidas retornam `201 Created` com o header `Location` apontando para o recurso.
+
+---
+
+## Formato de erro
+
+Erros seguem o mesmo corpo JSON:
+
+```json
+{
+  "timestamp": "2026-11-27T12:00:00Z",
+  "status": 400,
+  "erro": "Bad Request",
+  "mensagem": "Um ou mais campos estão inválidos",
+  "caminho": "/api/usuarios/clientes",
+  "campos": [
+    {
+      "campo": "email",
+      "mensagem": "Informe um e-mail válido"
+    }
+  ]
+}
+```
+
+Códigos usados:
+
+| Código | Situação |
+|---|---|
+| `400` | Dados inválidos, regra de negócio violada ou parâmetro incorreto |
+| `401` | Não autenticado, token inválido/expirado ou credenciais inválidas |
+| `403` | Autenticado, mas sem permissão para o recurso |
+| `404` | Recurso não encontrado |
+| `409` | E-mail, CPF, nome ou slug já cadastrado; violação de integridade |
+| `429` | Muitas tentativas de login |
+| `500` | Erro interno inesperado |
+
+Campos nulos são omitidos das respostas por causa da configuração `spring.jackson.default-property-inclusion=non_null`.
+
+---
+
+## Banco de dados e migrations
+
+As migrations ficam em `src/main/resources/db/migration` e são aplicadas automaticamente pelo Flyway na inicialização.
+
+| Migration | Conteúdo |
+|---|---|
+| `V1__criar_tabelas.sql` | Cria usuários, endereços, categorias, produtos, pedidos e itens de pedido |
+| `V2__criar_tabelas.sql` | Ajusta a coluna `uf` para `VARCHAR(2)` |
+| `V3__adicionar_token_version.sql` | Adiciona `token_version` em `usuarios` |
+
+O Hibernate está configurado com `ddl-auto=validate`: ele apenas valida o schema, não cria tabelas. Em produção, mantenha o Flyway habilitado.
+
+Tabelas principais:
+
+```text
+usuarios 1---N enderecos
+usuarios 1---N pedidos
+pedidos  1---N itens_pedido
+produtos 1---N itens_pedido
+categorias 1---N produtos
+pedidos  N---1 enderecos
+```
+
+---
+
+## Estrutura do projeto
+
+```text
+marea-api/
+├── src/main/java/br/com/marea/api/
+│   ├── ApiApplication.java
+│   ├── config/        # Segurança, OpenAPI e bootstrap do ADMIN
+│   ├── controller/    # Endpoints REST
+│   ├── dto/           # DTOs de request e response
+│   ├── exception/     # Exceções e handler global
+│   ├── model/         # Entidades JPA
+│   ├── repository/    # Interfaces Spring Data JPA
+│   ├── security/      # JWT, filtro, user details, rate limit e autorização
+│   ├── service/       # Regras de negócio
+│   └── util/          # Enums e validators
+├── src/main/resources/
+│   ├── application.properties
+│   ├── application-dev.properties
+│   ├── application-prod.properties
+│   └── db/migration/
+├── src/test/
+│   ├── java/          # Testes automatizados
+│   └── resources/application-test.properties
+├── .env.example
+├── pom.xml
+└── mvnw
+```
+
+---
+
+## Limitações e decisões
+
+- **Sem refresh token.** O access token vale 30 minutos; após expirar, é necessário fazer login novamente.
+- **Sem endpoint de logout.** A API é stateless; a revogação ocorre por `tokenVersion` ao trocar a senha ou desativar o usuário.
+- **Rate limit em memória.** O controle de tentativas de login é por instância. Para múltiplas instâncias, use Redis/Bucket4j.
+- **IP do rate limit.** Hoje é usado `request.getRemoteAddr()`. Atrás de proxy/load balancer, configure `server.forward-headers-strategy=framework` e garanta que o proxy envie os headers confiáveis.
+- **HTTPS não é terminado pela aplicação.** Use um proxy reverso/load balancer com TLS em produção.
+- **Token no corpo da resposta.** O frontend é responsável por armazenar o token com segurança.
+- **Swagger e health check públicos.** Se não forem desejados em produção, restrinja essas rotas no `SecurityConfig`.
+- **CORS com credenciais.** `allowCredentials=true`; mantenha `CORS_ALLOWED_ORIGINS` restrito às origens reais.
+- **Primeiro ADMIN via bootstrap.** Sem `ADMIN_EMAIL`/`ADMIN_PASSWORD`, um banco novo fica sem ADMIN, e não há rota pública para criar o primeiro administrador.
+- **Testes com H2.** A suíte não valida o comportamento específico do PostgreSQL; migrations e queries são validadas no ambiente real.
+
+---
+
+## Licença
+
+Uso interno da Marea.
