@@ -10,6 +10,8 @@ public interface EnderecoRepository extends BaseRepository<Endereco>{
 
     Optional<Endereco> findByUsuarioIdAndPrincipalTrue(Long usuarioId);
 
+    boolean existsByUsuarioIdAndPrincipalTrue(Long usuarioId);
+
     // Filtros
     List<Endereco> findByUsuarioIdAndAtivo(Long usuarioId, boolean ativo);
 
@@ -26,6 +28,4 @@ public interface EnderecoRepository extends BaseRepository<Endereco>{
             Long usuarioId, Instant inicio, Instant fim);
 
     List<Endereco> findByUfIgnoreCase(String uf);
-
-    boolean existsByUsuarioIdAndPrincipalTrue(Long usuarioId);
 }
