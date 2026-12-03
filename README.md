@@ -4,7 +4,7 @@ API REST do e-commerce **Marea**, responsável por usuários, endereços, catego
 
 O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT stateless, **Spring Data JPA**, **Flyway** e **PostgreSQL**. A documentação interativa é gerada com **OpenAPI/Swagger UI**.
 
-> Status: em desenvolvimento. A suíte atual tem **140 testes automatizados**, todos passando com `./mvnw test`.
+> Status: em desenvolvimento. A suíte atual tem **161 testes automatizados**, todos passando com `./mvnw test`.
 
 ---
 
@@ -70,7 +70,12 @@ O catálogo (`GET /api/produtos/**` e `GET /api/categorias/**`) é público. As 
 - Criação e consulta de pedidos por usuário.
 - Consulta administrativa de todos os pedidos.
 - Transições de status de pedido com regras de negócio.
-- Controle de estoque na criação e no cancelamento de pedidos.
+- Variações de produto (cor, tamanho, SKU único e estoque próprio).
+- Cadastro em rascunho e publicação somente com descrição, imagem, guia de medidas e variação ativa.
+- Controle de estoque por variação na criação e no cancelamento de pedidos.
+- Cancelamento automático de pedidos `AGUARDANDO_PAGAMENTO` após 24 horas.
+- Pedido mínimo configurável: 6 peças **ou** R$ 300.
+- Notificação por e-mail a cada mudança de status (opcional, sem bloquear a transação).
 - Soft delete (`ativo = false`) para usuários, endereços, categorias e produtos.
 - Exclusão definitiva apenas quando permitido pelas regras de negócio.
 - Filtros combináveis por nome, status, período, faixa de preço, entre outros.
@@ -137,12 +142,19 @@ Depois preencha os valores reais.
 | `DB_USER` | Sim | — | Usuário do banco |
 | `DB_PASSWORD` | Sim | — | Senha do banco |
 | `DB_SSLMODE` | Não | `disable` (dev) / `require` (prod) | Modo SSL da conexão |
+| `DB_SSLROOTCERT` | Não | — | Caminho do CA do PostgreSQL/Supabase para `sslmode=verify-full` |
 | `JWT_SECRET` | Sim | — | Segredo HMAC do JWT, com no mínimo **32 bytes** |
 | `CORS_ALLOWED_ORIGINS` | Não | `http://localhost:5173,http://localhost:3000` | Origens permitidas, separadas por vírgula |
 | `ADMIN_EMAIL` | Não | — | E-mail do primeiro ADMIN criado no bootstrap |
 | `ADMIN_PASSWORD` | Não | — | Senha do primeiro ADMIN |
 | `PORT` | Não | `8080` | Porta HTTP da aplicação |
 | `SPRING_PROFILES_ACTIVE` | Não | — | Profile ativo (`dev`, `prod`, `test`) |
+| `NOTIFICACAO_EMAIL_HABILITADA` | Não | `false` | Habilita o envio de e-mail de status |
+| `MAIL_HOST` | Não | `localhost` | Servidor SMTP |
+| `MAIL_PORT` | Não | `1025` | Porta SMTP |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | Não | — | Credenciais SMTP |
+| `MAIL_FROM` | Não | `nao-responda@marea.local` | Remetente das notificações |
+| `MAIL_SMTP_AUTH` / `MAIL_STARTTLS` | Não | `false` | Ajustes de autenticação/TLS do SMTP |
 
 > O segredo JWT é validado na inicialização: se tiver menos de 32 bytes, a aplicação não sobe. Para gerar um segredo forte:
 >
@@ -223,10 +235,11 @@ Cobertura atual:
 - testes de service;
 - testes de controller com `MockMvc`;
 - testes de JWT (claims, expiração e assinatura inválida);
-- testes de integração de segurança (401, 403, IDOR, usuário inativo, revogação de token e rate limit);
-- testes de regressão de categorias (busca `IgnoreCase` e cadastro sem descrição).
+- testes de integração de segurança (401, 403, IDOR, usuário inativo, revogação de token, HSTS e rate limit com IP encaminhado);
+- testes de regressão de categorias (busca `IgnoreCase` e cadastro sem descrição);
+- testes de variações, publicação, catálogo público, pedido mínimo, expiração de pedidos e notificação.
 
-Resultado esperado: **140 testes, 0 falhas**.
+Resultado esperado: **161 testes, 0 falhas**.
 
 ---
 
@@ -291,6 +304,13 @@ Tokens antigos passam a ser rejeitados. Usuários inativos também não consegue
 - Um login bem-sucedido limpa o contador daquela combinação.
 
 O controle é **em memória e por instância**. Em ambiente com múltiplas instâncias, use Redis/Bucket4j ou solução equivalente.
+
+### Segurança em produção (P0)
+
+- **Segredo JWT:** gere com `openssl rand -base64 48`, guarde em secret manager e nunca versione. A rotação invalida os tokens existentes de forma consciente.
+- **TLS/HSTS:** a API não termina TLS. O proxy deve redirecionar `80 -> 443` e enviar `X-Forwarded-Proto: https`; o `SecurityConfig` emite HSTS (1 ano, `includeSubDomains`, `preload`) em requisições seguras.
+- **SSL do banco:** `DB_SSLMODE=require` cifra a conexão sem validar o certificado. Para validação completa, use `DB_SSLMODE=verify-full` e `DB_SSLROOTCERT` apontando para o CA do Supabase.
+- **IP atrás de proxy:** o profile `prod` usa `server.forward-headers-strategy=framework`. O proxy precisa sobrescrever `X-Forwarded-For`; não exponha a API diretamente com essa estratégia.
 
 ### Matriz de acesso
 
@@ -383,11 +403,21 @@ Filtros de listagem: `nome`, `ativo`, `criadoDe`/`criadoAte`, `atualizadoDe`/`at
 | `GET` | `/api/produtos/{id}` | Público | Busca por ID |
 | `GET` | `/api/produtos/slug/{slug}` | Público | Busca por slug |
 | `PUT` | `/api/produtos/{id}` | `ADMIN` | Atualiza produto |
+| `PATCH` | `/api/produtos/{id}/publicar` | `ADMIN` | Publica produto com cadastro completo |
 | `PATCH` | `/api/produtos/{id}/ativar` | `ADMIN` | Ativa produto |
 | `PATCH` | `/api/produtos/{id}/desativar` | `ADMIN` | Desativa produto |
 | `DELETE` | `/api/produtos/{id}` | `ADMIN` | Exclui produto sem itens de pedido |
 
 Filtros de listagem: `nome`, `ativo`, `categoriaId`, `precoMin`/`precoMax` (sempre em par), `criadoDe`/`criadoAte`, `atualizadoDe`/`atualizadoAte`.
+
+Cada produto possui variações com `cor`, `tamanho`, `sku` único e `estoque` próprio. O campo `estoque` do produto é a soma das variações ativas.
+
+Regras de publicação:
+
+- produtos novos nascem como rascunho (`publicado=false`);
+- `PATCH /publicar` exige `descricao`, `imagemUrl`, `guiaMedidas` e ao menos uma variação ativa;
+- o catálogo público mostra apenas produtos `publicado=true`, `ativo=true` e de categoria ativa;
+- `ADMIN` continua vendo rascunhos e produtos inativos nas mesmas rotas.
 
 ### Pedidos
 
@@ -425,11 +455,13 @@ Transições permitidas:
 Regras principais:
 
 - o pedido precisa ter ao menos um item;
-- o mesmo produto não pode aparecer duas vezes;
+- o pedido mínimo é de **6 peças ou R$ 300** em subtotal (configurável em `app.pedido.minimo-itens` e `app.pedido.minimo-valor`);
+- a mesma variação não pode aparecer duas vezes;
 - o endereço precisa pertencer ao usuário e estar ativo;
-- o produto precisa estar ativo e com estoque suficiente;
+- a variação e o produto precisam estar ativos e publicados, e a variação precisa ter estoque suficiente;
 - o preço unitário é copiado do produto no momento da compra;
-- ao cancelar, o estoque é restaurado;
+- ao cancelar, o estoque da variação é restaurado;
+- pedidos `AGUARDANDO_PAGAMENTO` com mais de 24 horas são cancelados automaticamente a cada 15 minutos, devolvendo o estoque;
 - apenas pedidos `CANCELADO` podem ser excluídos.
 
 ---
@@ -477,9 +509,24 @@ curl -X POST http://localhost:8080/api/produtos \
     "slug": "sueter-de-la",
     "descricao": "Suéter macio para o inverno",
     "preco": 199.90,
-    "estoque": 10,
-    "imagemUrl": "https://exemplo.com/sueter.jpg"
+    "imagemUrl": "https://exemplo.com/sueter.jpg",
+    "guiaMedidas": "Tamanhos P, M e G",
+    "variacoes": [
+      {
+        "cor": "Bege",
+        "tamanho": "M",
+        "sku": "SUETER-BEGE-M",
+        "estoque": 10
+      }
+    ]
   }'
+```
+
+Depois de revisar o cadastro, publique o produto:
+
+```bash
+curl -X PATCH http://localhost:8080/api/produtos/1/publicar \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ### 5. Criar um pedido
@@ -492,7 +539,7 @@ curl -X POST http://localhost:8080/api/usuarios/1/pedidos \
     "enderecoId": 1,
     "frete": 19.90,
     "itens": [
-      { "produtoId": 1, "quantidade": 2 }
+      { "variacaoId": 1, "quantidade": 6 }
     ]
   }'
 ```
@@ -546,6 +593,7 @@ As migrations ficam em `src/main/resources/db/migration` e são aplicadas automa
 | `V1__criar_tabelas.sql` | Cria usuários, endereços, categorias, produtos, pedidos e itens de pedido |
 | `V2__criar_tabelas.sql` | Ajusta a coluna `uf` para `VARCHAR(2)` |
 | `V3__adicionar_token_version.sql` | Adiciona `token_version` em `usuarios` |
+| `V4__produto_variacoes_publicacao.sql` | Cria variações, migra o estoque/itens e adiciona publicação e guia de medidas |
 
 O Hibernate está configurado com `ddl-auto=validate`: ele apenas valida o schema, não cria tabelas. Em produção, mantenha o Flyway habilitado.
 
@@ -555,7 +603,8 @@ Tabelas principais:
 usuarios 1---N enderecos
 usuarios 1---N pedidos
 pedidos  1---N itens_pedido
-produtos 1---N itens_pedido
+produtos 1---N produto_variacoes
+produto_variacoes 1---N itens_pedido
 categorias 1---N produtos
 pedidos  N---1 enderecos
 ```
@@ -597,13 +646,16 @@ marea-api/
 - **Sem refresh token.** O access token vale 30 minutos; após expirar, é necessário fazer login novamente.
 - **Sem endpoint de logout.** A API é stateless; a revogação ocorre por `tokenVersion` ao trocar a senha ou desativar o usuário.
 - **Rate limit em memória.** O controle de tentativas de login é por instância. Para múltiplas instâncias, use Redis/Bucket4j.
-- **IP do rate limit.** Hoje é usado `request.getRemoteAddr()`. Atrás de proxy/load balancer, configure `server.forward-headers-strategy=framework` e garanta que o proxy envie os headers confiáveis.
+- **IP do rate limit.** O profile `prod` usa `server.forward-headers-strategy=framework`, então o IP vem do `X-Forwarded-For`. O proxy/load balancer precisa sobrescrever esse header; em desenvolvimento ele não é confiável.
 - **HTTPS não é terminado pela aplicação.** Use um proxy reverso/load balancer com TLS em produção.
 - **Token no corpo da resposta.** O frontend é responsável por armazenar o token com segurança.
 - **Swagger e health check públicos.** Se não forem desejados em produção, restrinja essas rotas no `SecurityConfig`.
 - **CORS com credenciais.** `allowCredentials=true`; mantenha `CORS_ALLOWED_ORIGINS` restrito às origens reais.
 - **Primeiro ADMIN via bootstrap.** Sem `ADMIN_EMAIL`/`ADMIN_PASSWORD`, um banco novo fica sem ADMIN, e não há rota pública para criar o primeiro administrador.
 - **Testes com H2.** A suíte não valida o comportamento específico do PostgreSQL; migrations e queries são validadas no ambiente real.
+- **Notificação por e-mail é opcional.** Sem SMTP configurado (`NOTIFICACAO_EMAIL_HABILITADA=false`), a mudança de status apenas gera log. O envio ocorre após o commit, com até 3 tentativas, e uma falha não desfaz o pedido.
+- **Expiração de pedidos.** O job roda a cada 15 minutos; o prazo e o intervalo são configuráveis em `app.pedido.expiracao-horas` e `app.pedido.expiracao-intervalo-ms`.
+- **Migrations em PostgreSQL.** A V4 foi escrita para PostgreSQL e deve ser validada em um banco real antes do deploy; os testes usam H2 com `ddl-auto=create-drop`.
 
 ---
 
