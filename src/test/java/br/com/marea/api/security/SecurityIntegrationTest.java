@@ -22,9 +22,11 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -287,6 +289,54 @@ class SecurityIntegrationTest {
 
         mockMvc.perform(get("/api/usuarios/" + cliente.getId())
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deveEmitirHstsNasRespostas() throws Exception {
+        mockMvc.perform(get("/api/produtos")
+                        .header("X-Forwarded-Proto", "https"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(
+                        "Strict-Transport-Security",
+                        containsString("max-age=31536000")))
+                .andExpect(header().string(
+                        "Strict-Transport-Security",
+                        containsString("includeSubDomains")));
+    }
+
+    @Test
+    void rateLimitDeveUsarIpEncaminhadoPeloProxy() throws Exception {
+        Usuario cliente = criarUsuario(
+                email("forwarded"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+
+        String ipOriginal = "203.0.113.10";
+        String outroIp = "198.51.100.20";
+        String corpoErrado = """
+                {
+                  "email": "%s",
+                  "senha": "SenhaErrada1"
+                }
+                """.formatted(cliente.getEmail());
+
+        for (int tentativa = 1; tentativa <= 5; tentativa++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .header("X-Forwarded-For", ipOriginal)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(corpoErrado))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/auth/login")
+                        .header("X-Forwarded-For", ipOriginal)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpoErrado))
+                .andExpect(status().isTooManyRequests());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .header("X-Forwarded-For", outroIp)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpoErrado))
                 .andExpect(status().isUnauthorized());
     }
 

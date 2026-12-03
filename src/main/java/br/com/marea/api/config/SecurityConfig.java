@@ -97,6 +97,11 @@ public class SecurityConfig {
                 .exceptionHandling(excecoes -> excecoes
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
+                .headers(headers -> headers
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .includeSubDomains(true)
+                                .preload(true)
+                                .maxAgeInSeconds(31536000)))
                 .authorizeHttpRequests(autorizacao -> autorizacao
                         .requestMatchers(
                                 "/error",
