@@ -17,11 +17,16 @@ import br.com.marea.api.util.validator.UsuarioValidator;
 import br.com.marea.api.util.validator.Validator;
 import br.com.marea.api.util.enuns.TipoPerfil;
 
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -184,6 +189,68 @@ public class UsuarioService extends BaseService<Usuario> {
                 .stream()
                 .map(this::converterParaDetalhadoResponseDTO)
                 .toList();
+    }
+
+    // LISTAR DETALHADOS COM FILTROS E PAGINAÇÃO
+    @Transactional(readOnly = true)
+    public Page<UsuarioDetalhadoResponseDTO> listarDetalhados(
+            String nome,
+            String telefone,
+            TipoPerfil tipoPerfil,
+            Boolean ativo,
+            Instant criadoDe,
+            Instant criadoAte,
+            Instant atualizadoDe,
+            Instant atualizadoAte,
+            Pageable pageable) {
+
+        Specification<Usuario> filtro = (root, query, cb) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (nome != null && !nome.isBlank()) {
+                predicates.add(cb.like(
+                        cb.lower(root.get("nome")),
+                        "%" + nome.toLowerCase(Locale.ROOT) + "%"));
+            }
+
+            if (telefone != null && !telefone.isBlank()) {
+                predicates.add(cb.equal(root.get("telefone"), telefone));
+            }
+
+            if (tipoPerfil != null) {
+                predicates.add(cb.equal(root.get("tipoPerfil"), tipoPerfil));
+            }
+
+            if (ativo != null) {
+                predicates.add(cb.equal(root.get("ativo"), ativo));
+            }
+
+            if (criadoDe != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("criadoEm"), criadoDe));
+            }
+
+            if (criadoAte != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("criadoEm"), criadoAte));
+            }
+
+            if (atualizadoDe != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("atualizadoEm"), atualizadoDe));
+            }
+
+            if (atualizadoAte != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("atualizadoEm"), atualizadoAte));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return usuarioRepository.findAll(filtro, pageable)
+                .map(this::converterParaDetalhadoResponseDTO);
     }
 
     // FILTRAR DETALHADOS POR NOME

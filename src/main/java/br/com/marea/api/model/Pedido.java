@@ -31,6 +31,9 @@ public class Pedido extends BaseModel {
     @JoinColumn(name = "endereco_id", nullable = false)
     private Endereco endereco;
 
+    @Embedded
+    private EnderecoEntrega enderecoEntrega;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)

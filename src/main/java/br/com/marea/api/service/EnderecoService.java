@@ -13,11 +13,17 @@ import br.com.marea.api.repository.PedidoRepository;
 import br.com.marea.api.repository.UsuarioRepository;
 import br.com.marea.api.util.validator.Validator;
 import br.com.marea.api.util.validator.EnderecoValidator;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @Transactional
@@ -148,6 +154,76 @@ public class EnderecoService extends BaseService<Endereco> {
                 .stream()
                 .map(this::converterParaDetalhado)
                 .toList();
+    }
+
+    // LISTAR DETALHADOS COM FILTROS E PAGINAÇÃO
+    @Transactional(readOnly = true)
+    public Page<EnderecoDetalhadoResponseDTO> listarDetalhados(
+            Long usuarioId,
+            Boolean ativo,
+            String cep,
+            String cidade,
+            String uf,
+            Instant criadoDe,
+            Instant criadoAte,
+            Instant atualizadoDe,
+            Instant atualizadoAte,
+            Pageable pageable) {
+
+        buscarUsuario(usuarioId);
+
+        Specification<Endereco> filtro = (root, query, cb) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            // A consulta sempre é restrita ao usuário informado.
+            predicates.add(cb.equal(root.get("usuario").get("id"), usuarioId));
+
+            if (ativo != null) {
+                predicates.add(cb.equal(root.get("ativo"), ativo));
+            }
+
+            if (cep != null && !cep.isBlank()) {
+                predicates.add(cb.equal(root.get("cep"), cep));
+            }
+
+            if (cidade != null && !cidade.isBlank()) {
+                predicates.add(cb.equal(
+                        cb.lower(root.get("cidade")),
+                        cidade.toLowerCase(Locale.ROOT)));
+            }
+
+            if (uf != null && !uf.isBlank()) {
+                predicates.add(cb.equal(
+                        cb.lower(root.get("uf")),
+                        uf.toLowerCase(Locale.ROOT)));
+            }
+
+            if (criadoDe != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("criadoEm"), criadoDe));
+            }
+
+            if (criadoAte != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("criadoEm"), criadoAte));
+            }
+
+            if (atualizadoDe != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("atualizadoEm"), atualizadoDe));
+            }
+
+            if (atualizadoAte != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("atualizadoEm"), atualizadoAte));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return enderecoRepository.findAll(filtro, pageable)
+                .map(this::converterParaDetalhado);
     }
 
     @Transactional(readOnly = true)

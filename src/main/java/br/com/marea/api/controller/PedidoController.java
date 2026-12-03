@@ -1,5 +1,6 @@
 package br.com.marea.api.controller;
 
+import br.com.marea.api.dto.PaginaResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
@@ -8,7 +9,6 @@ import br.com.marea.api.exception.handler.ErroResponseDTO;
 import br.com.marea.api.service.PedidoService;
 import br.com.marea.api.util.enuns.StatusPedido;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,7 +34,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api")
@@ -99,29 +99,40 @@ public class PedidoController {
     @PreAuthorize("hasRole('ADMIN') or @acessoService.ehProprietario(#usuarioId)")
     @Operation(
             summary = "Listar pedidos do usuário",
-            description = "Lista os pedidos do usuário, com filtro opcional por status.")
+            description = """
+                    Lista os pedidos do usuário, com filtro opcional por status.
+
+                    Paginação: page (a partir de 0), size (1 a 100) e
+                    sort (campo,asc|desc). Campos ordenáveis: id, status, total,
+                    criadoEm e atualizadoEm.
+                    """)
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
                     description = "Pedidos encontrados",
-                    content = @Content(array = @ArraySchema(
-                            schema = @Schema(implementation = PedidoDetalhadoResponseDTO.class)))),
+                    content = @Content(schema = @Schema(
+                            implementation = PaginaResponseDTO.class))),
             @ApiResponse(
                     responseCode = "400",
-                    description = "Status inválido",
+                    description = "Status inválido ou paginação inválida",
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
             @ApiResponse(
                     responseCode = "404",
                     description = "Usuário não encontrado",
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
-    public List<PedidoDetalhadoResponseDTO> listarPorUsuario(
+    public PaginaResponseDTO<PedidoDetalhadoResponseDTO> listarPorUsuario(
             @PathVariable Long usuarioId,
-            @RequestParam(required = false) StatusPedido status) {
+            @RequestParam(required = false) StatusPedido status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = Paginacao.TAMANHO_PADRAO) int size,
+            @RequestParam(required = false) String sort) {
 
-        return pedidoService.filtrarDetalhadosPorUsuario(usuarioId).stream()
-                .filter(pedido -> status == null || pedido.getStatus() == status)
-                .toList();
+        Pageable pageable = Paginacao.criar(
+                page, size, sort, Paginacao.CAMPOS_PEDIDO, "criadoEm,desc");
+
+        return PaginaResponseDTO.de(
+                pedidoService.listarDetalhadosPorUsuario(usuarioId, status, pageable));
     }
 
     @GetMapping("/usuarios/{usuarioId}/pedidos/{pedidoId}")
@@ -134,12 +145,8 @@ public class PedidoController {
                     content = @Content(schema = @Schema(
                             implementation = PedidoDetalhadoResponseDTO.class))),
             @ApiResponse(
-                    responseCode = "400",
-                    description = "Pedido não pertence ao usuário informado",
-                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
-            @ApiResponse(
                     responseCode = "404",
-                    description = "Pedido não encontrado",
+                    description = "Pedido não encontrado para o usuário informado",
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
     public PedidoDetalhadoResponseDTO buscarPorUsuario(
@@ -160,19 +167,23 @@ public class PedidoController {
 
                     Filtros disponíveis: status e período
                     (criadoDe/criadoAte ou atualizadoDe/atualizadoAte).
+
+                    Paginação: page (a partir de 0), size (1 a 100) e
+                    sort (campo,asc|desc). Campos ordenáveis: id, status, total,
+                    criadoEm e atualizadoEm.
                     """)
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
                     description = "Pedidos encontrados",
-                    content = @Content(array = @ArraySchema(
-                            schema = @Schema(implementation = PedidoDetalhadoResponseDTO.class)))),
+                    content = @Content(schema = @Schema(
+                            implementation = PaginaResponseDTO.class))),
             @ApiResponse(
                     responseCode = "400",
-                    description = "Status inválido ou período incompleto",
+                    description = "Status inválido, período incompleto ou paginação inválida",
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
-    public List<PedidoDetalhadoResponseDTO> listar(
+    public PaginaResponseDTO<PedidoDetalhadoResponseDTO> listar(
             @RequestParam(required = false) StatusPedido status,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant criadoDe,
@@ -181,7 +192,10 @@ public class PedidoController {
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoDe,
             @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoAte) {
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoAte,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = Paginacao.TAMANHO_PADRAO) int size,
+            @RequestParam(required = false) String sort) {
 
         boolean porCriacao = ControllerSupport.periodoInformado(criadoDe, criadoAte);
         boolean porAtualizacao = ControllerSupport.periodoInformado(atualizadoDe, atualizadoAte);
@@ -195,27 +209,16 @@ public class PedidoController {
             ControllerSupport.validarPeriodo(atualizadoDe, atualizadoAte);
         }
 
-        List<PedidoDetalhadoResponseDTO> base;
+        Pageable pageable = Paginacao.criar(
+                page, size, sort, Paginacao.CAMPOS_PEDIDO, "criadoEm,desc");
 
-        if (porCriacao) {
-            base = pedidoService.filtrarDetalhadosPorCriacao(criadoDe, criadoAte);
-        } else if (porAtualizacao) {
-            base = pedidoService.filtrarDetalhadosPorAtualizacao(atualizadoDe, atualizadoAte);
-        } else if (status != null) {
-            base = pedidoService.filtrarDetalhadosPorStatus(status);
-        } else {
-            base = pedidoService.listarTodosDetalhados();
-        }
-
-        return base.stream()
-                .filter(pedido -> status == null || pedido.getStatus() == status)
-                .filter(pedido -> !porCriacao
-                        || ControllerSupport.dentroDoPeriodo(
-                                pedido.getCriadoEm(), criadoDe, criadoAte))
-                .filter(pedido -> !porAtualizacao
-                        || ControllerSupport.dentroDoPeriodo(
-                                pedido.getAtualizadoEm(), atualizadoDe, atualizadoAte))
-                .toList();
+        return PaginaResponseDTO.de(pedidoService.listarDetalhados(
+                status,
+                criadoDe,
+                criadoAte,
+                atualizadoDe,
+                atualizadoAte,
+                pageable));
     }
 
     @GetMapping("/pedidos/{id}")

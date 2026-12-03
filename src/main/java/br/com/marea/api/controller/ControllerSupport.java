@@ -65,13 +65,6 @@ final class ControllerSupport {
     }
 
     /**
-     * Verifica se o instante está dentro do período informado (inclusive).
-     */
-    static boolean dentroDoPeriodo(Instant valor, Instant inicio, Instant fim) {
-        return !valor.isBefore(inicio) && !valor.isAfter(fim);
-    }
-
-    /**
      * Valida e normaliza um filtro textual opcional.
      */
     static String textoOpcional(String valor, String nome) {

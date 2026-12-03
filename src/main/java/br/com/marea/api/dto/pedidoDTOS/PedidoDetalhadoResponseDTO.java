@@ -15,6 +15,7 @@ public class PedidoDetalhadoResponseDTO {
     private Long usuarioId;
     private String usuarioNome;
     private Long enderecoId;
+    private EnderecoEntregaResponseDTO enderecoEntrega;
     private StatusPedido status;
     private BigDecimal subtotal;
     private BigDecimal frete;

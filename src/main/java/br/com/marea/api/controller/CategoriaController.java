@@ -4,10 +4,10 @@ import br.com.marea.api.dto.CategoriaDTOS.CategoriaDetalhadaResponseDTO;
 import br.com.marea.api.dto.CategoriaDTOS.CategoriaRequestDTO;
 import br.com.marea.api.dto.CategoriaDTOS.CategoriaResponseDTO;
 import br.com.marea.api.dto.CategoriaDTOS.CategoriaUpdateDTO;
+import br.com.marea.api.dto.PaginaResponseDTO;
 import br.com.marea.api.exception.handler.ErroResponseDTO;
 import br.com.marea.api.service.CategoriaService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,8 +33,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
-import java.util.List;
-import java.util.Locale;
 
 @RestController
 @RequestMapping("/api/categorias")
@@ -86,19 +85,23 @@ public class CategoriaController {
 
                     Filtros disponíveis: nome, ativo e período
                     (criadoDe/criadoAte ou atualizadoDe/atualizadoAte).
+
+                    Paginação: page (a partir de 0), size (1 a 100) e
+                    sort (campo,asc|desc). Campos ordenáveis: id, nome,
+                    criadoEm e atualizadoEm.
                     """)
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
                     description = "Categorias encontradas",
-                    content = @Content(array = @ArraySchema(
-                            schema = @Schema(implementation = CategoriaDetalhadaResponseDTO.class)))),
+                    content = @Content(schema = @Schema(
+                            implementation = PaginaResponseDTO.class))),
             @ApiResponse(
                     responseCode = "400",
-                    description = "Filtro inválido ou período incompleto",
+                    description = "Filtro inválido, período incompleto ou paginação inválida",
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
-    public List<CategoriaDetalhadaResponseDTO> listar(
+    public PaginaResponseDTO<CategoriaDetalhadaResponseDTO> listar(
             @RequestParam(required = false) String nome,
             @RequestParam(required = false) Boolean ativo,
             @RequestParam(required = false)
@@ -108,7 +111,10 @@ public class CategoriaController {
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoDe,
             @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoAte) {
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoAte,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = Paginacao.TAMANHO_PADRAO) int size,
+            @RequestParam(required = false) String sort) {
 
         String nomeFiltro = ControllerSupport.textoOpcional(nome, "Nome da categoria");
 
@@ -124,33 +130,17 @@ public class CategoriaController {
             ControllerSupport.validarPeriodo(atualizadoDe, atualizadoAte);
         }
 
-        List<CategoriaDetalhadaResponseDTO> base;
+        Pageable pageable = Paginacao.criar(
+                page, size, sort, Paginacao.CAMPOS_CATEGORIA, "nome,asc");
 
-        if (porCriacao) {
-            base = categoriaService.filtrarDetalhadasPorCriacao(criadoDe, criadoAte);
-        } else if (porAtualizacao) {
-            base = categoriaService.filtrarDetalhadasPorAtualizacao(atualizadoDe, atualizadoAte);
-        } else if (ativo != null) {
-            base = categoriaService.filtrarDetalhadasPorAtivo(ativo);
-        } else if (nomeFiltro != null) {
-            base = categoriaService.filtrarDetalhadasPorNome(nomeFiltro);
-        } else {
-            base = categoriaService.listarTodasDetalhadas();
-        }
-
-        String nomeBusca = nomeFiltro == null ? null : nomeFiltro.toLowerCase(Locale.ROOT);
-
-        return base.stream()
-                .filter(categoria -> nomeBusca == null
-                        || categoria.getNome().toLowerCase(Locale.ROOT).contains(nomeBusca))
-                .filter(categoria -> ativo == null || categoria.isAtivo() == ativo)
-                .filter(categoria -> !porCriacao
-                        || ControllerSupport.dentroDoPeriodo(
-                                categoria.getCriadoEm(), criadoDe, criadoAte))
-                .filter(categoria -> !porAtualizacao
-                        || ControllerSupport.dentroDoPeriodo(
-                                categoria.getAtualizadoEm(), atualizadoDe, atualizadoAte))
-                .toList();
+        return PaginaResponseDTO.de(categoriaService.listarDetalhadas(
+                nomeFiltro,
+                ativo,
+                criadoDe,
+                criadoAte,
+                atualizadoDe,
+                atualizadoAte,
+                pageable));
     }
 
     @GetMapping("/{id}")

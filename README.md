@@ -340,6 +340,43 @@ O controle é **em memória e por instância**. Em ambiente com múltiplas inst�
 
 ## Endpoints
 
+### Paginação
+
+Todas as listagens (`/api/produtos`, `/api/categorias`, `/api/pedidos`, `/api/usuarios`, `/api/usuarios/{id}/pedidos` e `/api/usuarios/{id}/enderecos`) aceitam:
+
+| Parâmetro | Padrão | Descrição |
+|---|---|---|
+| `page` | `0` | Página, a partir de `0` |
+| `size` | `20` | Itens por página, entre `1` e `100` |
+| `sort` | depende do recurso | `campo,asc` ou `campo,desc` |
+
+O corpo da resposta é sempre o mesmo envelope:
+
+```json
+{
+  "content": [],
+  "page": 0,
+  "size": 20,
+  "totalElements": 0,
+  "totalPages": 0,
+  "first": true,
+  "last": true,
+  "sort": "nome,asc;id,asc"
+}
+```
+
+Campos ordenáveis por listagem:
+
+- produtos: `id`, `nome`, `preco`, `criadoEm`, `atualizadoEm` (padrão `nome,asc`);
+- categorias: `id`, `nome`, `criadoEm`, `atualizadoEm` (padrão `nome,asc`);
+- pedidos: `id`, `status`, `total`, `criadoEm`, `atualizadoEm` (padrão `criadoEm,desc`);
+- usuários: `id`, `nome`, `email`, `criadoEm`, `atualizadoEm` (padrão `nome,asc`);
+- endereços: `id`, `cidade`, `uf`, `criadoEm`, `atualizadoEm` (padrão `criadoEm,desc`).
+
+Quando o campo principal empata, `id` é usado como critério de desempate (`asc`) para manter a paginação determinística; o campo `sort` da resposta reflete a ordenação efetiva.
+
+`page` negativo, `size` fora de `1..100` ou campo/direção de ordenação inválidos retornam `400`.
+
 ### Autenticação
 
 | Método | Endpoint | Acesso | Descrição |
@@ -466,6 +503,8 @@ Regras principais:
 - o cancelamento também trava o pedido e as variações, restaurando o estoque exatamente uma vez;
 - o cabeçalho opcional `Idempotency-Key` evita pedido duplicado em retentativas: a mesma chave, para o mesmo usuário, devolve o pedido já criado sem debitar estoque de novo;
 - o preço unitário é copiado do produto no momento da compra;
+- os dados de entrega são congelados no pedido no momento da compra: alterações ou a desativação do endereço não mudam o histórico do pedido;
+- pedido de outro usuário retorna `404`, sem revelar se o ID existe;
 - ao cancelar, o estoque da variação é restaurado;
 - pedidos `AGUARDANDO_PAGAMENTO` com mais de 24 horas são cancelados automaticamente a cada 15 minutos, devolvendo o estoque;
 - apenas pedidos `CANCELADO` podem ser excluídos.
@@ -602,6 +641,7 @@ As migrations ficam em `src/main/resources/db/migration` e são aplicadas automa
 | `V3__adicionar_token_version.sql` | Adiciona `token_version` em `usuarios` |
 | `V4__produto_variacoes_publicacao.sql` | Cria variações, migra o estoque/itens e adiciona publicação e guia de medidas |
 | `V5__idempotencia_pedidos.sql` | Adiciona `idempotency_key` e restrição única por usuário |
+| `V6__snapshot_endereco_pedido.sql` | Adiciona o snapshot do endereço de entrega em `pedidos` e preenche os pedidos existentes |
 
 O Hibernate está configurado com `ddl-auto=validate`: ele apenas valida o schema, não cria tabelas. Em produção, mantenha o Flyway habilitado.
 
@@ -663,7 +703,7 @@ marea-api/
 - **Testes com H2.** A suíte não valida o comportamento específico do PostgreSQL; migrations e queries são validadas no ambiente real.
 - **Notificação por e-mail é opcional.** Sem SMTP configurado (`NOTIFICACAO_EMAIL_HABILITADA=false`), a mudança de status apenas gera log. O envio ocorre após o commit, com até 3 tentativas, e uma falha não desfaz o pedido. O health check não depende do SMTP (`management.health.mail.enabled=false`), pois o e-mail é best-effort.
 - **Expiração de pedidos.** O job roda a cada 15 minutos; o prazo e o intervalo são configuráveis em `app.pedido.expiracao-horas` e `app.pedido.expiracao-intervalo-ms`.
-- **Migrations em PostgreSQL.** A V4 foi escrita para PostgreSQL e deve ser validada em um banco real antes do deploy; os testes usam H2 com `ddl-auto=create-drop`.
+- **Migrations em PostgreSQL.** As migrations foram validadas contra PostgreSQL 17 com Flyway e `ddl-auto=validate`; os testes automatizados usam H2 com `ddl-auto=create-drop`.
 
 ---
 

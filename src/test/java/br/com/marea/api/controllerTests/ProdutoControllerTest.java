@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,6 +21,7 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -133,19 +136,56 @@ class ProdutoControllerTest {
     }
 
     @Test
+    void deveRecusarTamanhoDePaginaAcimaDoLimite() throws Exception {
+        mockMvc.perform(get("/api/produtos").param("size", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem")
+                        .value("O tamanho da página deve estar entre 1 e 100"));
+    }
+
+    @Test
+    void deveRecusarPaginaNegativa() throws Exception {
+        mockMvc.perform(get("/api/produtos").param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem")
+                        .value("A página não pode ser negativa"));
+    }
+
+    @Test
+    void deveRecusarDirecaoDeOrdenacaoInvalida() throws Exception {
+        mockMvc.perform(get("/api/produtos").param("sort", "nome,aleatoria"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem")
+                        .value("A direção da ordenação deve ser asc ou desc"));
+    }
+
+    @Test
+    void deveRecusarOrdenacaoForaDosCamposPermitidos() throws Exception {
+        mockMvc.perform(get("/api/produtos").param("sort", "senha,desc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem")
+                        .value(org.hamcrest.Matchers.containsString(
+                                "Campo de ordenação inválido: senha")));
+    }
+
+    @Test
     void deveListarProdutosComFiltrosCombinados() throws Exception {
-        when(produtoService.listarPublicosDetalhados())
-                .thenReturn(List.of(
-                        produtoDetalhado(1L, true),
-                        produtoDetalhado(2L, false)));
+        when(produtoService.listarDetalhados(
+                eq(true), any(), eq(true), any(), any(), any(),
+                any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(
+                        List.of(produtoDetalhado(1L, true)),
+                        PageRequest.of(0, 20),
+                        1));
 
         mockMvc.perform(get("/api/produtos")
                         .param("precoMin", "10.00")
                         .param("precoMax", "100.00")
                         .param("ativo", "true"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].ativo").value(true));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].ativo").value(true))
+                .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test

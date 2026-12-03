@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -74,15 +76,18 @@ class EnderecoControllerTest {
 
     @Test
     void deveListarEnderecosComFiltros() throws Exception {
-        when(enderecoService.listarTodosDetalhados(1L))
-                .thenReturn(List.of(
-                        enderecoDetalhado(10L, "São Paulo", "SP", true),
-                        enderecoDetalhado(11L, "Rio de Janeiro", "RJ", true)));
+        when(enderecoService.listarDetalhados(
+                eq(1L), any(), any(), any(), eq("SP"),
+                any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(
+                        List.of(enderecoDetalhado(10L, "São Paulo", "SP", true)),
+                        PageRequest.of(0, 20),
+                        1));
 
         mockMvc.perform(get("/api/usuarios/1/enderecos").param("uf", "SP"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].uf").value("SP"));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].uf").value("SP"));
     }
 
     @Test

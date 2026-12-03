@@ -16,13 +16,20 @@ import br.com.marea.api.repository.ProdutoRepository;
 import br.com.marea.api.repository.ProdutoVariacaoRepository;
 import br.com.marea.api.util.validator.ProdutoValidator;
 import br.com.marea.api.util.validator.Validator;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 @Service
@@ -179,6 +186,95 @@ public class ProdutoService extends BaseService<Produto> {
 
         return produtoRepository.findAll()
                 .stream().map(this::converterParaDetalhadaResponseDTO).toList();
+    }
+
+    // LISTAR DETALHADOS COM FILTROS E PAGINAÇÃO
+    @Transactional(readOnly = true)
+    public Page<ProdutoDetalhadoResponseDTO> listarDetalhados(
+            boolean publico,
+            String nome,
+            Boolean ativo,
+            Long categoriaId,
+            BigDecimal precoMinimo,
+            BigDecimal precoMaximo,
+            Instant criadoDe,
+            Instant criadoAte,
+            Instant atualizadoDe,
+            Instant atualizadoAte,
+            Pageable pageable) {
+
+        // A vitrine nunca expõe produtos inativos; pedir ativo=false
+        // publicamente devolve uma página vazia.
+        if (publico && Boolean.FALSE.equals(ativo)) {
+            return Page.empty(pageable);
+        }
+
+        // Mantém o 404 ao filtrar por categoria inexistente no catálogo
+        // administrativo. Na vitrine, o filtro apenas não encontra nada.
+        if (!publico && categoriaId != null) {
+            buscarCategoria(categoriaId);
+        }
+
+        Specification<Produto> filtro = (root, query, cb) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (publico) {
+                predicates.add(cb.isTrue(root.get("ativo")));
+                predicates.add(cb.isTrue(root.get("publicado")));
+
+                Join<Produto, Categoria> categoria = root.join("categoria");
+                predicates.add(cb.isTrue(categoria.get("ativo")));
+            } else if (ativo != null) {
+                predicates.add(cb.equal(root.get("ativo"), ativo));
+            }
+
+            if (nome != null && !nome.isBlank()) {
+                predicates.add(cb.like(
+                        cb.lower(root.get("nome")),
+                        "%" + nome.toLowerCase(Locale.ROOT) + "%"));
+            }
+
+            if (categoriaId != null) {
+                predicates.add(cb.equal(
+                        root.get("categoria").get("id"), categoriaId));
+            }
+
+            if (precoMinimo != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("preco"), precoMinimo));
+            }
+
+            if (precoMaximo != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("preco"), precoMaximo));
+            }
+
+            if (criadoDe != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("criadoEm"), criadoDe));
+            }
+
+            if (criadoAte != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("criadoEm"), criadoAte));
+            }
+
+            if (atualizadoDe != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("atualizadoEm"), atualizadoDe));
+            }
+
+            if (atualizadoAte != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("atualizadoEm"), atualizadoAte));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return produtoRepository.findAll(filtro, pageable)
+                .map(this::converterParaDetalhadaResponseDTO);
     }
 
     // FILTRAR DETALHADOS POR NOME

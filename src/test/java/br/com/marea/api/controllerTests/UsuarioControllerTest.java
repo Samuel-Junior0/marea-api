@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -105,25 +107,34 @@ class UsuarioControllerTest {
 
     @Test
     void deveListarUsuariosSemFiltros() throws Exception {
-        when(usuarioService.listarTodosDetalhados())
-                .thenReturn(List.of(usuarioDetalhado(1L, true), usuarioDetalhado(2L, false)));
+        when(usuarioService.listarDetalhados(
+                any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(
+                        List.of(usuarioDetalhado(1L, true), usuarioDetalhado(2L, false)),
+                        PageRequest.of(0, 20),
+                        2));
 
         mockMvc.perform(get("/api/usuarios"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)));
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.totalElements").value(2));
     }
 
     @Test
     void deveFiltrarUsuariosPorNomeEPeriodo() throws Exception {
-        when(usuarioService.filtrarDetalhadosPorCriacao(any(), any()))
-                .thenReturn(List.of(usuarioDetalhado(1L, true)));
+        when(usuarioService.listarDetalhados(
+                any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(
+                        List.of(usuarioDetalhado(1L, true)),
+                        PageRequest.of(0, 20),
+                        1));
 
         mockMvc.perform(get("/api/usuarios")
                         .param("nome", "ana")
                         .param("criadoDe", "2026-01-01T00:00:00Z")
                         .param("criadoAte", "2026-12-31T23:59:59Z"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)));
+                .andExpect(jsonPath("$.content", hasSize(1)));
     }
 
     @Test

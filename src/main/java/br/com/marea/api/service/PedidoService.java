@@ -3,12 +3,14 @@ package br.com.marea.api.service;
 import br.com.marea.api.config.PedidoProperties;
 import br.com.marea.api.dto.pedidoDTOS.ItemPedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.ItemPedidoResponseDTO;
+import br.com.marea.api.dto.pedidoDTOS.EnderecoEntregaResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoStatusUpdateDTO;
 import br.com.marea.api.exception.RecursoNaoEncontradoException;
 import br.com.marea.api.model.Endereco;
+import br.com.marea.api.model.EnderecoEntrega;
 import br.com.marea.api.model.ItemPedido;
 import br.com.marea.api.model.Pedido;
 import br.com.marea.api.model.ProdutoVariacao;
@@ -22,7 +24,11 @@ import br.com.marea.api.util.enuns.StatusPedido;
 import br.com.marea.api.util.validator.ItemPedidoValidator;
 import br.com.marea.api.util.validator.PedidoValidator;
 import br.com.marea.api.util.validator.Validator;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +36,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -109,6 +116,7 @@ public class PedidoService extends BaseService<Pedido> {
 
         pedido.setUsuario(usuario);
         pedido.setEndereco(endereco);
+        pedido.setEnderecoEntrega(EnderecoEntrega.de(endereco));
         pedido.setStatus(StatusPedido.AGUARDANDO_PAGAMENTO);
         pedido.setIdempotencyKey(chave);
 
@@ -212,6 +220,34 @@ public class PedidoService extends BaseService<Pedido> {
 
         return pedidoRepository.findByUsuarioId(usuarioId)
                 .stream().map(this::converterParaDetalhado).toList();
+    }
+
+    // LISTAR DETALHADOS COM FILTROS E PAGINAÇÃO (ADMIN)
+    @Transactional(readOnly = true)
+    public Page<PedidoDetalhadoResponseDTO> listarDetalhados(
+            StatusPedido status,
+            Instant criadoDe,
+            Instant criadoAte,
+            Instant atualizadoDe,
+            Instant atualizadoAte,
+            Pageable pageable) {
+
+        return pedidoRepository.findAll(
+                filtroPedidos(null, status, criadoDe, criadoAte,
+                        atualizadoDe, atualizadoAte),
+                pageable).map(this::converterParaDetalhado);
+    }
+
+    // LISTAR DETALHADOS DO USUÁRIO COM FILTROS E PAGINAÇÃO
+    @Transactional(readOnly = true)
+    public Page<PedidoDetalhadoResponseDTO> listarDetalhadosPorUsuario(
+            Long usuarioId, StatusPedido status, Pageable pageable) {
+
+        buscarUsuario(usuarioId);
+
+        return pedidoRepository.findAll(
+                filtroPedidos(usuarioId, status, null, null, null, null),
+                pageable).map(this::converterParaDetalhado);
     }
 
     // FILTRAR DETALHADOS POR STATUS
@@ -339,11 +375,20 @@ public class PedidoService extends BaseService<Pedido> {
     // CONVERTER PARA RESPONSE DETALHADO DTO
     private PedidoDetalhadoResponseDTO converterParaDetalhado(Pedido pedido) {
 
+        EnderecoEntrega entrega = pedido.getEnderecoEntrega();
+
+        // Pedidos antigos podem não ter snapshot; usa o endereço atual como
+        // fallback para não quebrar a consulta do histórico.
+        if (entrega == null) {
+            entrega = EnderecoEntrega.de(pedido.getEndereco());
+        }
+
         return new PedidoDetalhadoResponseDTO(
                 pedido.getId(),
                 pedido.getUsuario().getId(),
                 pedido.getUsuario().getNome(),
                 pedido.getEndereco().getId(),
+                converterParaEnderecoEntrega(entrega),
                 pedido.getStatus(),
                 pedido.getSubtotal(),
                 pedido.getFrete(),
@@ -354,6 +399,25 @@ public class PedidoService extends BaseService<Pedido> {
                 pedido.getCriadoEm(),
                 pedido.getAtualizadoEm()
         );
+    }
+
+    // CONVERTER SNAPSHOT DE ENTREGA PARA RESPONSE DTO
+    private EnderecoEntregaResponseDTO converterParaEnderecoEntrega(
+            EnderecoEntrega entrega) {
+
+        if (entrega == null) {
+            return null;
+        }
+
+        return new EnderecoEntregaResponseDTO(
+                entrega.getDestinatario(),
+                entrega.getCep(),
+                entrega.getLogradouro(),
+                entrega.getNumero(),
+                entrega.getComplemento(),
+                entrega.getBairro(),
+                entrega.getCidade(),
+                entrega.getUf());
     }
 
     // CONVERTER ITEM PARA RESPONSE DTO
@@ -376,6 +440,52 @@ public class PedidoService extends BaseService<Pedido> {
     }
 
     // MÉTODOS AUXILIARES
+
+    // MONTAR FILTRO DE PEDIDOS
+    private Specification<Pedido> filtroPedidos(
+            Long usuarioId,
+            StatusPedido status,
+            Instant criadoDe,
+            Instant criadoAte,
+            Instant atualizadoDe,
+            Instant atualizadoAte) {
+
+        return (root, query, cb) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (usuarioId != null) {
+                predicates.add(cb.equal(
+                        root.get("usuario").get("id"), usuarioId));
+            }
+
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+
+            if (criadoDe != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("criadoEm"), criadoDe));
+            }
+
+            if (criadoAte != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("criadoEm"), criadoAte));
+            }
+
+            if (atualizadoDe != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("atualizadoEm"), atualizadoDe));
+            }
+
+            if (atualizadoAte != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("atualizadoEm"), atualizadoAte));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+    }
 
     // BUSCAR USUÁRIO
     private Usuario buscarUsuario(Long usuarioId) {
@@ -444,8 +554,9 @@ public class PedidoService extends BaseService<Pedido> {
         if (pedido.getUsuario() == null || pedido.getUsuario().getId() == null
                 || !pedido.getUsuario().getId().equals(usuarioId)) {
 
-            throw new IllegalArgumentException(
-                    "Este pedido não pertence ao usuário informado");
+            // Não revela a existência do pedido de outro usuário.
+            throw new RecursoNaoEncontradoException(
+                    "Pedido não encontrado com o ID: " + pedidoId);
         }
 
         return pedido;

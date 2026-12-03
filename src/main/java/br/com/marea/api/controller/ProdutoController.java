@@ -1,5 +1,6 @@
 package br.com.marea.api.controller;
 
+import br.com.marea.api.dto.PaginaResponseDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoDetalhadoResponseDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoRequestDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoResponseDTO;
@@ -7,7 +8,6 @@ import br.com.marea.api.dto.produtoDTOS.ProdutoUpdateDTO;
 import br.com.marea.api.exception.handler.ErroResponseDTO;
 import br.com.marea.api.service.ProdutoService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,8 +36,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.List;
-import java.util.Locale;
 
 @RestController
 @RequestMapping("/api/produtos")
@@ -94,19 +93,23 @@ public class ProdutoController {
                     Filtros disponíveis: nome, ativo, categoriaId, faixa de preço
                     (precoMin/precoMax, sempre em par) e período
                     (criadoDe/criadoAte ou atualizadoDe/atualizadoAte).
+
+                    Paginação: page (a partir de 0), size (1 a 100) e
+                    sort (campo,asc|desc). Campos ordenáveis: id, nome, preco,
+                    criadoEm e atualizadoEm.
                     """)
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
                     description = "Produtos encontrados",
-                    content = @Content(array = @ArraySchema(
-                            schema = @Schema(implementation = ProdutoDetalhadoResponseDTO.class)))),
+                    content = @Content(schema = @Schema(
+                            implementation = PaginaResponseDTO.class))),
             @ApiResponse(
                     responseCode = "400",
-                    description = "Filtro inválido, faixa de preço incompleta ou período incompleto",
+                    description = "Filtro inválido, faixa de preço incompleta, período incompleto ou paginação inválida",
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
-    public List<ProdutoDetalhadoResponseDTO> listar(
+    public PaginaResponseDTO<ProdutoDetalhadoResponseDTO> listar(
             @RequestParam(required = false) String nome,
             @RequestParam(required = false) Boolean ativo,
             @RequestParam(required = false) Long categoriaId,
@@ -119,7 +122,10 @@ public class ProdutoController {
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoDe,
             @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoAte) {
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant atualizadoAte,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = Paginacao.TAMANHO_PADRAO) int size,
+            @RequestParam(required = false) String sort) {
 
         String nomeFiltro = ControllerSupport.textoOpcional(nome, "Nome do produto");
 
@@ -141,44 +147,21 @@ public class ProdutoController {
             ControllerSupport.validarPeriodo(atualizadoDe, atualizadoAte);
         }
 
-        List<ProdutoDetalhadoResponseDTO> base;
+        Pageable pageable = Paginacao.criar(
+                page, size, sort, Paginacao.CAMPOS_PRODUTO, "nome,asc");
 
-        if (!isAdmin()) {
-            base = produtoService.listarPublicosDetalhados();
-        } else if (porCriacao) {
-            base = produtoService.filtrarDetalhadosPorCriacao(criadoDe, criadoAte);
-        } else if (porAtualizacao) {
-            base = produtoService.filtrarDetalhadosPorAtualizacao(atualizadoDe, atualizadoAte);
-        } else if (porPreco) {
-            base = produtoService.filtrarDetalhadosPorPreco(precoMin, precoMax);
-        } else if (categoriaId != null) {
-            base = produtoService.filtrarDetalhadosPorCategoria(categoriaId);
-        } else if (ativo != null) {
-            base = produtoService.filtrarDetalhadosPorAtivo(ativo);
-        } else if (nomeFiltro != null) {
-            base = produtoService.filtrarDetalhadosPorNome(nomeFiltro);
-        } else {
-            base = produtoService.listarTodosDetalhados();
-        }
-
-        String nomeBusca = nomeFiltro == null ? null : nomeFiltro.toLowerCase(Locale.ROOT);
-
-        return base.stream()
-                .filter(produto -> nomeBusca == null
-                        || produto.getNome().toLowerCase(Locale.ROOT).contains(nomeBusca))
-                .filter(produto -> ativo == null || produto.isAtivo() == ativo)
-                .filter(produto -> categoriaId == null
-                        || categoriaId.equals(produto.getCategoriaId()))
-                .filter(produto -> !porPreco
-                        || (produto.getPreco().compareTo(precoMin) >= 0
-                        && produto.getPreco().compareTo(precoMax) <= 0))
-                .filter(produto -> !porCriacao
-                        || ControllerSupport.dentroDoPeriodo(
-                                produto.getCriadoEm(), criadoDe, criadoAte))
-                .filter(produto -> !porAtualizacao
-                        || ControllerSupport.dentroDoPeriodo(
-                                produto.getAtualizadoEm(), atualizadoDe, atualizadoAte))
-                .toList();
+        return PaginaResponseDTO.de(produtoService.listarDetalhados(
+                !isAdmin(),
+                nomeFiltro,
+                ativo,
+                categoriaId,
+                precoMin,
+                precoMax,
+                criadoDe,
+                criadoAte,
+                atualizadoDe,
+                atualizadoAte,
+                pageable));
     }
 
     @GetMapping("/{id}")

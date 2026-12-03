@@ -1,9 +1,11 @@
 package br.com.marea.api.pedidoTests;
 
 import br.com.marea.api.dto.pedidoDTOS.ItemPedidoRequestDTO;
+import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoStatusUpdateDTO;
+import br.com.marea.api.exception.RecursoNaoEncontradoException;
 import br.com.marea.api.model.Categoria;
 import br.com.marea.api.model.Endereco;
 import br.com.marea.api.model.Produto;
@@ -21,6 +23,9 @@ import br.com.marea.api.util.enuns.TipoPerfil;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
@@ -36,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -337,5 +343,85 @@ class PedidoRobustezIntegrationTest {
                 .findByUsuarioId(cenario.usuario().getId()).size());
         assertEquals(9, produtoVariacaoRepository
                 .findById(cenario.variacao().getId()).orElseThrow().getEstoque());
+    }
+
+    @Test
+    void devePaginarPedidosDoUsuario() {
+        Cenario cenario = criarCenario(10);
+
+        for (int i = 0; i < 5; i++) {
+            pedidoService.cadastrar(
+                    cenario.usuario().getId(), request(cenario, 1));
+        }
+
+        Page<PedidoDetalhadoResponseDTO> primeiraPagina =
+                pedidoService.listarDetalhadosPorUsuario(
+                        cenario.usuario().getId(),
+                        null,
+                        PageRequest.of(0, 2, Sort.by("criadoEm")));
+
+        assertEquals(5, primeiraPagina.getTotalElements());
+        assertEquals(3, primeiraPagina.getTotalPages());
+        assertEquals(2, primeiraPagina.getContent().size());
+        assertTrue(primeiraPagina.isFirst());
+        assertFalse(primeiraPagina.isLast());
+
+        Page<PedidoDetalhadoResponseDTO> ultimaPagina =
+                pedidoService.listarDetalhadosPorUsuario(
+                        cenario.usuario().getId(),
+                        null,
+                        PageRequest.of(2, 2, Sort.by("criadoEm")));
+
+        assertEquals(1, ultimaPagina.getContent().size());
+        assertTrue(ultimaPagina.isLast());
+
+        Page<PedidoDetalhadoResponseDTO> filtrados =
+                pedidoService.listarDetalhadosPorUsuario(
+                        cenario.usuario().getId(),
+                        StatusPedido.PAGO,
+                        PageRequest.of(0, 20));
+
+        assertEquals(0, filtrados.getTotalElements());
+    }
+
+    @Test
+    void deveRetornar404ParaPedidoDeOutroUsuario() {
+        Cenario dono = criarCenario(10);
+        Cenario outro = criarCenario(10);
+
+        PedidoResponseDTO pedido = pedidoService.cadastrar(
+                dono.usuario().getId(), request(dono, 1));
+
+        assertThrows(RecursoNaoEncontradoException.class,
+                () -> pedidoService.buscarDetalhadoPorUsuarioEId(
+                        outro.usuario().getId(), pedido.getId()));
+
+        assertEquals(1, pedidoRepository
+                .findByUsuarioId(dono.usuario().getId()).size());
+    }
+
+    @Test
+    void devePreservarSnapshotDoEnderecoNoPedido() {
+        Cenario cenario = criarCenario(10);
+
+        PedidoResponseDTO pedido = pedidoService.cadastrar(
+                cenario.usuario().getId(), request(cenario, 1));
+
+        Endereco endereco = enderecoRepository
+                .findById(cenario.endereco().getId())
+                .orElseThrow();
+
+        endereco.setLogradouro("Rua Alterada");
+        endereco.setNumero("999");
+        enderecoRepository.saveAndFlush(endereco);
+
+        PedidoDetalhadoResponseDTO detalhado =
+                pedidoService.buscarDetalhadoPorUsuarioEId(
+                        cenario.usuario().getId(), pedido.getId());
+
+        assertEquals("Rua Principal",
+                detalhado.getEnderecoEntrega().getLogradouro());
+        assertEquals("100",
+                detalhado.getEnderecoEntrega().getNumero());
     }
 }

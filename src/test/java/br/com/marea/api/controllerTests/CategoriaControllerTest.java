@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,6 +21,7 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -113,13 +116,18 @@ class CategoriaControllerTest {
 
     @Test
     void deveListarCategoriasAtivas() throws Exception {
-        when(categoriaService.filtrarDetalhadasPorAtivo(true))
-                .thenReturn(List.of(categoriaDetalhada(1L, true)));
+        when(categoriaService.listarDetalhadas(
+                any(), eq(true), any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(
+                        List.of(categoriaDetalhada(1L, true)),
+                        PageRequest.of(0, 20),
+                        1));
 
         mockMvc.perform(get("/api/categorias").param("ativo", "true"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].ativo").value(true));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].ativo").value(true))
+                .andExpect(jsonPath("$.page").value(0));
     }
 
     @Test

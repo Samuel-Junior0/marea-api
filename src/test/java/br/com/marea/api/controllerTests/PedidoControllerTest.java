@@ -1,14 +1,18 @@
 package br.com.marea.api.controllerTests;
 
 import br.com.marea.api.controller.PedidoController;
+import br.com.marea.api.dto.pedidoDTOS.EnderecoEntregaResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
+import br.com.marea.api.exception.RecursoNaoEncontradoException;
 import br.com.marea.api.service.PedidoService;
 import br.com.marea.api.util.enuns.StatusPedido;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,7 +45,11 @@ class PedidoControllerTest {
 
     private PedidoDetalhadoResponseDTO pedidoDetalhado(Long id, StatusPedido status) {
         return new PedidoDetalhadoResponseDTO(
-                id, 1L, "Ana Silva", 10L, status,
+                id, 1L, "Ana Silva", 10L,
+                new EnderecoEntregaResponseDTO(
+                        "Ana Silva", "58000000", "Rua Principal", "100", null,
+                        "Centro", "João Pessoa", "PB"),
+                status,
                 new BigDecimal("100.00"), new BigDecimal("10.00"),
                 new BigDecimal("110.00"), List.of(), Instant.now(), Instant.now());
     }
@@ -111,15 +119,20 @@ class PedidoControllerTest {
 
     @Test
     void deveListarPedidosDoUsuarioFiltrandoPorStatus() throws Exception {
-        when(pedidoService.filtrarDetalhadosPorUsuario(1L))
-                .thenReturn(List.of(
-                        pedidoDetalhado(5L, StatusPedido.PAGO),
-                        pedidoDetalhado(6L, StatusPedido.CANCELADO)));
+        when(pedidoService.listarDetalhadosPorUsuario(
+                eq(1L), eq(StatusPedido.PAGO), any()))
+                .thenReturn(new PageImpl<>(
+                        List.of(pedidoDetalhado(5L, StatusPedido.PAGO)),
+                        PageRequest.of(0, 20),
+                        1));
 
         mockMvc.perform(get("/api/usuarios/1/pedidos").param("status", "PAGO"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].status").value("PAGO"));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].status").value("PAGO"))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test
@@ -134,13 +147,30 @@ class PedidoControllerTest {
     }
 
     @Test
+    void deveRetornar404ParaPedidoDeOutroUsuario() throws Exception {
+        when(pedidoService.buscarDetalhadoPorUsuarioEId(2L, 5L))
+                .thenThrow(new RecursoNaoEncontradoException(
+                        "Pedido não encontrado com o ID: 5"));
+
+        mockMvc.perform(get("/api/usuarios/2/pedidos/5"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensagem")
+                        .value("Pedido não encontrado com o ID: 5"));
+    }
+
+    @Test
     void deveListarTodosOsPedidosPorStatus() throws Exception {
-        when(pedidoService.filtrarDetalhadosPorStatus(StatusPedido.PAGO))
-                .thenReturn(List.of(pedidoDetalhado(5L, StatusPedido.PAGO)));
+        when(pedidoService.listarDetalhados(
+                eq(StatusPedido.PAGO), any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(
+                        List.of(pedidoDetalhado(5L, StatusPedido.PAGO)),
+                        PageRequest.of(0, 20),
+                        1));
 
         mockMvc.perform(get("/api/pedidos").param("status", "PAGO"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].status").value("PAGO"));
     }
 
     @Test
