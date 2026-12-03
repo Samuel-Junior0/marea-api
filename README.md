@@ -4,7 +4,7 @@ API REST do e-commerce **Marea**, responsável por usuários, endereços, catego
 
 O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT stateless, **Spring Data JPA**, **Flyway** e **PostgreSQL**. A documentação interativa é gerada com **OpenAPI/Swagger UI**.
 
-> Status: em desenvolvimento. A suíte atual tem **162 testes automatizados**, todos passando com `./mvnw test`.
+> Status: em desenvolvimento. A suíte atual tem **169 testes automatizados**, todos passando com `./mvnw test`.
 
 ---
 
@@ -73,6 +73,8 @@ O catálogo (`GET /api/produtos/**` e `GET /api/categorias/**`) é público. As 
 - Variações de produto (cor, tamanho, SKU único e estoque próprio).
 - Cadastro em rascunho e publicação somente com descrição, imagem, guia de medidas e variação ativa.
 - Controle de estoque por variação na criação e no cancelamento de pedidos.
+- Lock pessimista por variação para impedir venda duplicada em compras simultâneas.
+- Idempotência opcional na criação de pedidos via cabeçalho `Idempotency-Key`.
 - Cancelamento automático de pedidos `AGUARDANDO_PAGAMENTO` após 24 horas.
 - Pedido mínimo configurável: 6 peças **ou** R$ 300.
 - Notificação por e-mail a cada mudança de status (opcional, sem bloquear a transação).
@@ -237,9 +239,10 @@ Cobertura atual:
 - testes de JWT (claims, expiração e assinatura inválida);
 - testes de integração de segurança (401, 403, IDOR, usuário inativo, revogação de token, HSTS e rate limit com IP encaminhado);
 - testes de regressão de categorias (busca `IgnoreCase` e cadastro sem descrição);
-- testes de variações, publicação, catálogo público, pedido mínimo, expiração de pedidos e notificação.
+- testes de variações, publicação, catálogo público, pedido mínimo, expiração de pedidos e notificação;
+- testes de concorrência de estoque, cancelamento concorrente e idempotência de pedidos.
 
-Resultado esperado: **162 testes, 0 falhas**.
+Resultado esperado: **169 testes, 0 falhas**.
 
 ---
 
@@ -459,6 +462,9 @@ Regras principais:
 - a mesma variação não pode aparecer duas vezes;
 - o endereço precisa pertencer ao usuário e estar ativo;
 - a variação e o produto precisam estar ativos e publicados, e a variação precisa ter estoque suficiente;
+- o estoque é debitado com lock pessimista por variação, em ordem de ID, para impedir que compras simultâneas vendam a mesma unidade;
+- o cancelamento também trava o pedido e as variações, restaurando o estoque exatamente uma vez;
+- o cabeçalho opcional `Idempotency-Key` evita pedido duplicado em retentativas: a mesma chave, para o mesmo usuário, devolve o pedido já criado sem debitar estoque de novo;
 - o preço unitário é copiado do produto no momento da compra;
 - ao cancelar, o estoque da variação é restaurado;
 - pedidos `AGUARDANDO_PAGAMENTO` com mais de 24 horas são cancelados automaticamente a cada 15 minutos, devolvendo o estoque;
@@ -535,6 +541,7 @@ curl -X PATCH http://localhost:8080/api/produtos/1/publicar \
 curl -X POST http://localhost:8080/api/usuarios/1/pedidos \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: pedido-123" \
   -d '{
     "enderecoId": 1,
     "frete": 19.90,
@@ -544,7 +551,7 @@ curl -X POST http://localhost:8080/api/usuarios/1/pedidos \
   }'
 ```
 
-Criações bem-sucedidas retornam `201 Created` com o header `Location` apontando para o recurso.
+Criações bem-sucedidas retornam `201 Created` com o header `Location` apontando para o recurso. Se a mesma `Idempotency-Key` for reutilizada, a API devolve o pedido original sem nova baixa de estoque. Duas requisições simultâneas com a mesma chave podem retornar `409 Conflict` na perdedora; basta repetir a chamada para receber o pedido já criado.
 
 ---
 
@@ -594,6 +601,7 @@ As migrations ficam em `src/main/resources/db/migration` e são aplicadas automa
 | `V2__criar_tabelas.sql` | Ajusta a coluna `uf` para `VARCHAR(2)` |
 | `V3__adicionar_token_version.sql` | Adiciona `token_version` em `usuarios` |
 | `V4__produto_variacoes_publicacao.sql` | Cria variações, migra o estoque/itens e adiciona publicação e guia de medidas |
+| `V5__idempotencia_pedidos.sql` | Adiciona `idempotency_key` e restrição única por usuário |
 
 O Hibernate está configurado com `ddl-auto=validate`: ele apenas valida o schema, não cria tabelas. Em produção, mantenha o Flyway habilitado.
 

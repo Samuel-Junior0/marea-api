@@ -30,8 +30,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -70,9 +73,26 @@ public class PedidoService extends BaseService<Pedido> {
 
     // CADASTRAR PEDIDO
     public PedidoResponseDTO cadastrar(Long usuarioId, PedidoRequestDTO dto) {
+        return cadastrar(usuarioId, dto, null);
+    }
+
+    // CADASTRAR PEDIDO COM CHAVE DE IDEMPOTÊNCIA
+    public PedidoResponseDTO cadastrar(
+            Long usuarioId, PedidoRequestDTO dto, String idempotencyKey) {
 
         Validator.validarId(usuarioId);
         Validator.validarEntidade(dto, "DTO");
+
+        String chave = normalizarIdempotencyKey(idempotencyKey);
+
+        if (chave != null) {
+            Optional<Pedido> existente = pedidoRepository
+                    .findByUsuarioIdAndIdempotencyKey(usuarioId, chave);
+
+            if (existente.isPresent()) {
+                return converterParaResponseDTO(existente.get());
+            }
+        }
 
         PedidoValidator.validarItens(dto.getItens());
         PedidoValidator.validarFrete(dto.getFrete());
@@ -90,6 +110,7 @@ public class PedidoService extends BaseService<Pedido> {
         pedido.setUsuario(usuario);
         pedido.setEndereco(endereco);
         pedido.setStatus(StatusPedido.AGUARDANDO_PAGAMENTO);
+        pedido.setIdempotencyKey(chave);
 
         BigDecimal frete = dto.getFrete() == null ? BigDecimal.ZERO : dto.getFrete();
 
@@ -231,7 +252,7 @@ public class PedidoService extends BaseService<Pedido> {
         Validator.validarEntidade(dto, "DTO");
         PedidoValidator.validarStatus(dto.getStatus());
 
-        Pedido pedido = buscarPorId(id, "Pedido");
+        Pedido pedido = buscarPedidoParaAtualizacao(id);
 
         StatusPedido statusAtual = pedido.getStatus();
 
@@ -258,18 +279,33 @@ public class PedidoService extends BaseService<Pedido> {
         Instant limite = Instant.now(clock)
                 .minus(pedidoProperties.getExpiracaoHoras(), ChronoUnit.HOURS);
 
-        List<Pedido> expirados = pedidoRepository
-                .findByStatusAndCriadoEmBefore(
+        List<Long> idsExpirados = pedidoRepository
+                .findIdsByStatusAndCriadoEmBefore(
                         StatusPedido.AGUARDANDO_PAGAMENTO, limite);
 
-        for (Pedido pedido : expirados) {
+        int cancelados = 0;
+
+        for (Long pedidoId : idsExpirados) {
+
+            Pedido pedido = pedidoRepository
+                    .findByIdParaAtualizacao(pedidoId)
+                    .orElse(null);
+
+            // Outra instância/job pode ter cancelado o pedido enquanto
+            // esperávamos o lock: relê o estado e não restaura duas vezes.
+            if (pedido == null
+                    || pedido.getStatus() != StatusPedido.AGUARDANDO_PAGAMENTO) {
+                continue;
+            }
+
             restaurarEstoque(pedido);
             pedido.setStatus(StatusPedido.CANCELADO);
             pedidoRepository.save(pedido);
             publicarNotificacao(pedido);
+            cancelados++;
         }
 
-        return expirados.size();
+        return cancelados;
     }
 
     // EXCLUSÃO
@@ -361,14 +397,41 @@ public class PedidoService extends BaseService<Pedido> {
                         "Endereço não encontrado com o ID: " + enderecoId));
     }
 
-    // BUSCAR VARIAÇÃO
-    private ProdutoVariacao buscarVariacao(Long variacaoId) {
+    // BUSCAR VARIAÇÃO COM LOCK PESSIMISTA
+    private ProdutoVariacao buscarVariacaoParaAtualizacao(Long variacaoId) {
 
         Validator.validarId(variacaoId);
 
-        return produtoVariacaoRepository.findById(variacaoId)
+        return produtoVariacaoRepository.findByIdParaAtualizacao(variacaoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Variação não encontrada com o ID: " + variacaoId));
+    }
+
+    // BUSCAR PEDIDO COM LOCK PESSIMISTA
+    private Pedido buscarPedidoParaAtualizacao(Long pedidoId) {
+
+        Validator.validarId(pedidoId);
+
+        return pedidoRepository.findByIdParaAtualizacao(pedidoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
+                        "Pedido não encontrado com o ID: " + pedidoId));
+    }
+
+    // NORMALIZAR CHAVE DE IDEMPOTÊNCIA
+    private String normalizarIdempotencyKey(String idempotencyKey) {
+
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            return null;
+        }
+
+        String chave = idempotencyKey.trim();
+
+        if (chave.length() > 80) {
+            throw new IllegalArgumentException(
+                    "O cabeçalho Idempotency-Key deve ter no máximo 80 caracteres");
+        }
+
+        return chave;
     }
 
     // BUSCAR PEDIDO DO USUÁRIO
@@ -391,16 +454,30 @@ public class PedidoService extends BaseService<Pedido> {
     // ADICIONAR ITENS AO PEDIDO
     private BigDecimal adicionarItens(Pedido pedido, List<ItemPedidoRequestDTO> itensDTO) {
 
-        BigDecimal subtotal = BigDecimal.ZERO;
         Set<Long> variacoesIds = new HashSet<>();
 
         for (ItemPedidoRequestDTO itemDTO : itensDTO) {
-
             ItemPedidoValidator.validarProdutoDuplicado(
                     variacoesIds, itemDTO.getVariacaoId());
             ItemPedidoValidator.validarQuantidade(itemDTO.getQuantidade());
+        }
 
-            ProdutoVariacao variacao = buscarVariacao(itemDTO.getVariacaoId());
+        // Adquire os locks em ordem crescente de ID para evitar deadlock
+        // entre pedidos concorrentes com os mesmos itens.
+        Map<Long, ProdutoVariacao> variacoes = new HashMap<>();
+
+        itensDTO.stream()
+                .map(ItemPedidoRequestDTO::getVariacaoId)
+                .sorted()
+                .distinct()
+                .forEach(id -> variacoes.put(
+                        id, buscarVariacaoParaAtualizacao(id)));
+
+        BigDecimal subtotal = BigDecimal.ZERO;
+
+        for (ItemPedidoRequestDTO itemDTO : itensDTO) {
+
+            ProdutoVariacao variacao = variacoes.get(itemDTO.getVariacaoId());
 
             ItemPedidoValidator.validarVariacao(variacao);
             ItemPedidoValidator.validarEstoque(variacao, itemDTO.getQuantidade());
@@ -441,9 +518,25 @@ public class PedidoService extends BaseService<Pedido> {
     // RESTAURAR ESTOQUE DE PEDIDO CANCELADO
     private void restaurarEstoque(Pedido pedido) {
 
+        // Também adquire os locks em ordem crescente para não competir
+        // com novas compras nem criar deadlocks.
+        List<Long> variacoesIds = pedido.getItens().stream()
+                .map(item -> item.getVariacao().getId())
+                .distinct()
+                .sorted()
+                .toList();
+
+        Map<Long, ProdutoVariacao> variacoes = new HashMap<>();
+
+        for (Long variacaoId : variacoesIds) {
+            variacoes.put(
+                    variacaoId,
+                    buscarVariacaoParaAtualizacao(variacaoId));
+        }
+
         for (ItemPedido item : pedido.getItens()) {
 
-            ProdutoVariacao variacao = item.getVariacao();
+            ProdutoVariacao variacao = variacoes.get(item.getVariacao().getId());
 
             variacao.setEstoque(variacao.getEstoque() + item.getQuantidade());
 

@@ -16,7 +16,11 @@ import java.util.List;
 @Getter
 @Setter
 @NoArgsConstructor
-@Table(name = "pedidos")
+@Table(
+        name = "pedidos",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_pedidos_usuario_idempotency",
+                columnNames = {"usuario_id", "idempotency_key"}))
 public class Pedido extends BaseModel {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -31,6 +35,9 @@ public class Pedido extends BaseModel {
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     private StatusPedido status = StatusPedido.AGUARDANDO_PAGAMENTO;
+
+    @Column(name = "idempotency_key", length = 80)
+    private String idempotencyKey;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal = BigDecimal.ZERO;

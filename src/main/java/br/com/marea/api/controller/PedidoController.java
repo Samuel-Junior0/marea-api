@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -55,6 +56,10 @@ public class PedidoController {
             description = """
                     Cria um pedido para o usuário informado, reservando o estoque
                     dos produtos e calculando subtotal, frete e total.
+
+                    O cabeçalho opcional `Idempotency-Key` evita pedidos
+                    duplicados em retentativas. Reutilizar a mesma chave devolve
+                    o pedido já criado sem debitar o estoque novamente.
                     """)
     @ApiResponses({
             @ApiResponse(
@@ -68,13 +73,20 @@ public class PedidoController {
             @ApiResponse(
                     responseCode = "404",
                     description = "Usuário, endereço ou produto não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "Requisições simultâneas com a mesma Idempotency-Key",
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
     public ResponseEntity<PedidoResponseDTO> cadastrar(
             @PathVariable Long usuarioId,
+            @RequestHeader(value = "Idempotency-Key", required = false)
+            String idempotencyKey,
             @Valid @RequestBody PedidoRequestDTO dto) {
 
-        PedidoResponseDTO criado = pedidoService.cadastrar(usuarioId, dto);
+        PedidoResponseDTO criado = pedidoService.cadastrar(
+                usuarioId, dto, idempotencyKey);
 
         return ResponseEntity
                 .created(ControllerSupport.locationAtual(criado.getId()))

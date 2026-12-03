@@ -48,7 +48,7 @@ class PedidoControllerTest {
 
     @Test
     void deveCadastrarPedido() throws Exception {
-        when(pedidoService.cadastrar(eq(1L), any()))
+        when(pedidoService.cadastrar(eq(1L), any(), any()))
                 .thenReturn(new PedidoResponseDTO(
                         5L, 1L, 10L, StatusPedido.AGUARDANDO_PAGAMENTO,
                         new BigDecimal("100.00"), new BigDecimal("10.00"),
@@ -70,6 +70,29 @@ class PedidoControllerTest {
                         "Location", "http://localhost/api/usuarios/1/pedidos/5"))
                 .andExpect(jsonPath("$.id").value(5))
                 .andExpect(jsonPath("$.status").value("AGUARDANDO_PAGAMENTO"));
+    }
+
+    @Test
+    void deveEncaminharIdempotencyKey() throws Exception {
+        when(pedidoService.cadastrar(eq(1L), any(), eq("chave-123")))
+                .thenReturn(new PedidoResponseDTO(
+                        5L, 1L, 10L, StatusPedido.AGUARDANDO_PAGAMENTO,
+                        new BigDecimal("100.00"), new BigDecimal("10.00"),
+                        new BigDecimal("110.00")));
+
+        mockMvc.perform(post("/api/usuarios/1/pedidos")
+                        .header("Idempotency-Key", "chave-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "enderecoId": 10,
+                                  "itens": [
+                                    { "variacaoId": 1, "quantidade": 2 }
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(5));
     }
 
     @Test
