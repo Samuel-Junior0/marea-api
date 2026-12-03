@@ -395,6 +395,7 @@ Quando o campo principal empata, `id` é usado como critério de desempate (`asc
 | `PUT` | `/api/usuarios/{id}` | Dono ou `ADMIN` | Atualiza nome, e-mail e telefone |
 | `PATCH` | `/api/usuarios/{id}/senha` | Dono | Altera a senha |
 | `PATCH` | `/api/usuarios/{id}/desativar` | Dono ou `ADMIN` | Desativa o usuário |
+| `PATCH` | `/api/usuarios/{id}/ativar` | `ADMIN` | Reativa um usuário desativado |
 
 Filtros de `GET /api/usuarios`:
 

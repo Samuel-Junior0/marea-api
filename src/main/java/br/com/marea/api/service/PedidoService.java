@@ -164,29 +164,6 @@ public class PedidoService extends BaseService<Pedido> {
                 .stream().map(this::converterParaResponseDTO).toList();
     }
 
-    // FILTROS SIMPLES
-
-    // FILTRAR POR STATUS
-    @Transactional(readOnly = true)
-    public List<PedidoResponseDTO> filtrarPorStatus(StatusPedido status) {
-
-        PedidoValidator.validarStatus(status);
-
-        return pedidoRepository.findByStatus(status)
-                .stream().map(this::converterParaResponseDTO).toList();
-    }
-
-    // FILTRAR POR USUÁRIO E STATUS
-    @Transactional(readOnly = true)
-    public List<PedidoResponseDTO> filtrarPorUsuarioEStatus(Long usuarioId, StatusPedido status) {
-
-        buscarUsuario(usuarioId);
-        PedidoValidator.validarStatus(status);
-
-        return pedidoRepository.findByUsuarioIdAndStatus(usuarioId, status)
-                .stream().map(this::converterParaResponseDTO).toList();
-    }
-
     // BUSCAS DETALHADAS
 
     // BUSCAR DETALHADO POR ID
@@ -209,16 +186,6 @@ public class PedidoService extends BaseService<Pedido> {
     public List<PedidoDetalhadoResponseDTO> listarTodosDetalhados() {
 
         return pedidoRepository.findAll()
-                .stream().map(this::converterParaDetalhado).toList();
-    }
-
-    // FILTRAR DETALHADOS POR USUÁRIO
-    @Transactional(readOnly = true)
-    public List<PedidoDetalhadoResponseDTO> filtrarDetalhadosPorUsuario(Long usuarioId) {
-
-        buscarUsuario(usuarioId);
-
-        return pedidoRepository.findByUsuarioId(usuarioId)
                 .stream().map(this::converterParaDetalhado).toList();
     }
 
@@ -248,16 +215,6 @@ public class PedidoService extends BaseService<Pedido> {
         return pedidoRepository.findAll(
                 filtroPedidos(usuarioId, status, null, null, null, null),
                 pageable).map(this::converterParaDetalhado);
-    }
-
-    // FILTRAR DETALHADOS POR STATUS
-    @Transactional(readOnly = true)
-    public List<PedidoDetalhadoResponseDTO> filtrarDetalhadosPorStatus(StatusPedido status) {
-
-        PedidoValidator.validarStatus(status);
-
-        return pedidoRepository.findByStatus(status)
-                .stream().map(this::converterParaDetalhado).toList();
     }
 
     // FILTRAR DETALHADOS POR PERÍODO DE CRIAÇÃO

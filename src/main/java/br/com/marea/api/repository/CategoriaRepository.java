@@ -9,13 +9,9 @@ public interface CategoriaRepository extends BaseRepository<Categoria> {
 
     Optional<Categoria> findByNomeIgnoreCase(String nome);
 
-    Optional<Categoria> findBySlug(String slug);
-
     Optional<Categoria> findBySlugIgnoreCase(String slug);
 
     boolean existsByNomeIgnoreCase(String nome);
-
-    boolean existsBySlug(String slug);
 
     boolean existsBySlugIgnoreCase(String slug);
 

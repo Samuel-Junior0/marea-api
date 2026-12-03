@@ -295,27 +295,6 @@ public class ProdutoService extends BaseService<Produto> {
                 .stream().map(this::converterParaDetalhadaResponseDTO).toList();
     }
 
-    // FILTRAR DETALHADOS POR CATEGORIA
-    @Transactional(readOnly = true)
-    public List<ProdutoDetalhadoResponseDTO> filtrarDetalhadosPorCategoria(Long categoriaId) {
-
-        buscarCategoria(categoriaId);
-
-        return produtoRepository.findByCategoriaId(categoriaId)
-                .stream().map(this::converterParaDetalhadaResponseDTO).toList();
-    }
-
-    // FILTRAR DETALHADOS POR FAIXA DE PREÇO
-    @Transactional(readOnly = true)
-    public List<ProdutoDetalhadoResponseDTO> filtrarDetalhadosPorPreco(
-            BigDecimal precoMinimo, BigDecimal precoMaximo) {
-
-        validarFaixaDePreco(precoMinimo, precoMaximo);
-
-        return produtoRepository.findByPrecoBetween(precoMinimo, precoMaximo)
-                .stream().map(this::converterParaDetalhadaResponseDTO).toList();
-    }
-
     // FILTRAR DETALHADOS POR PERÍODO DE CRIAÇÃO
     @Transactional(readOnly = true)
     public List<ProdutoDetalhadoResponseDTO> filtrarDetalhadosPorCriacao(Instant inicio, Instant fim) {
@@ -334,14 +313,6 @@ public class ProdutoService extends BaseService<Produto> {
 
         return produtoRepository.findByAtualizadoEmBetween(inicio, fim)
                 .stream().map(this::converterParaDetalhadaResponseDTO).toList();
-    }
-
-    // LISTAR TODOS SIMPLES
-    @Transactional(readOnly = true)
-    public List<ProdutoResponseDTO> listarTodosSimples() {
-
-        return produtoRepository.findAll()
-                .stream().map(this::converterParaResponseDTO).toList();
     }
 
     // BUSCAR SIMPLES POR ID

@@ -15,14 +15,6 @@ public interface PedidoRepository extends BaseRepository<Pedido> {
 
     List<Pedido> findByUsuarioId(Long usuarioId);
 
-    List<Pedido> findByStatus(StatusPedido status);
-
-    List<Pedido> findByUsuarioIdAndStatus(Long usuarioId, StatusPedido status);
-
-    Optional<Pedido> findByIdAndUsuarioId(Long id, Long usuarioId);
-
-    List<Pedido> findByEnderecoId(Long enderecoId);
-
     boolean existsByEnderecoId(Long enderecoId);
 
     Optional<Pedido> findByUsuarioIdAndIdempotencyKey(

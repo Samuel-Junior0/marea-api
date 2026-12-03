@@ -162,46 +162,6 @@ class PedidoRepositoryTest {
     }
 
     @Test
-    void deveBuscarPedidosPorStatus() {
-        Usuario usuario = criarUsuario("cliente@email.com");
-        Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto();
-        criarPedido(usuario, endereco, produto, StatusPedido.PAGO);
-
-        List<Pedido> resultado = pedidoRepository.findByStatus(StatusPedido.PAGO);
-
-        assertFalse(resultado.isEmpty());
-        assertTrue(resultado.stream().allMatch(p -> p.getStatus() == StatusPedido.PAGO));
-    }
-
-    @Test
-    void deveBuscarPedidosPorUsuarioEStatus() {
-        Usuario usuario = criarUsuario("cliente@email.com");
-        Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto();
-        criarPedido(usuario, endereco, produto, StatusPedido.EM_SEPARACAO);
-
-        List<Pedido> resultado = pedidoRepository.findByUsuarioIdAndStatus(
-                usuario.getId(), StatusPedido.EM_SEPARACAO);
-
-        assertFalse(resultado.isEmpty());
-    }
-
-    @Test
-    void deveBuscarPedidoPorIdEUsuario() {
-        Usuario usuario = criarUsuario("cliente@email.com");
-        Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto();
-        Pedido pedido = criarPedido(usuario, endereco, produto,
-                StatusPedido.AGUARDANDO_PAGAMENTO);
-
-        Optional<Pedido> resultado = pedidoRepository.findByIdAndUsuarioId(
-                pedido.getId(), usuario.getId());
-
-        assertTrue(resultado.isPresent());
-    }
-
-    @Test
     void deveVerificarSeEnderecoPossuiPedidos() {
         Usuario usuario = criarUsuario("cliente@email.com");
         Endereco endereco = criarEndereco(usuario);
@@ -209,32 +169,6 @@ class PedidoRepositoryTest {
         criarPedido(usuario, endereco, produto, StatusPedido.AGUARDANDO_PAGAMENTO);
 
         assertTrue(pedidoRepository.existsByEnderecoId(endereco.getId()));
-    }
-
-    @Test
-    void deveBuscarPedidosPorEndereco() {
-        Usuario usuario = criarUsuario("cliente@email.com");
-        Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto();
-        criarPedido(usuario, endereco, produto, StatusPedido.AGUARDANDO_PAGAMENTO);
-
-        List<Pedido> resultado = pedidoRepository.findByEnderecoId(endereco.getId());
-
-        assertFalse(resultado.isEmpty());
-    }
-
-    @Test
-    void deveBuscarItensPorPedido() {
-        Usuario usuario = criarUsuario("cliente@email.com");
-        Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto();
-        Pedido pedido = criarPedido(usuario, endereco, produto,
-                StatusPedido.AGUARDANDO_PAGAMENTO);
-
-        List<ItemPedido> resultado = itemPedidoRepository.findByPedidoId(pedido.getId());
-
-        assertEquals(1, resultado.size());
-        assertEquals(new BigDecimal("3500.00"), resultado.get(0).getSubtotal());
     }
 
     @Test
@@ -246,11 +180,12 @@ class PedidoRepositoryTest {
                 StatusPedido.CANCELADO);
 
         Long pedidoId = pedido.getId();
+        Long itemId = pedido.getItens().get(0).getId();
 
         pedidoRepository.delete(pedido);
         pedidoRepository.flush();
 
         assertFalse(pedidoRepository.existsById(pedidoId));
-        assertFalse(itemPedidoRepository.existsByPedidoId(pedidoId));
+        assertFalse(itemPedidoRepository.findById(itemId).isPresent());
     }
 }

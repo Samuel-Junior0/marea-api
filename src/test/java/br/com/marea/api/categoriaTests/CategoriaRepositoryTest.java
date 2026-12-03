@@ -88,7 +88,7 @@ class CategoriaRepositoryTest {
         criarCategoria();
 
         Optional<Categoria> resultado =
-                categoriaRepository.findBySlug("eletronicos");
+                categoriaRepository.findBySlugIgnoreCase("eletronicos");
 
         assertTrue(resultado.isPresent());
     }
@@ -106,7 +106,7 @@ class CategoriaRepositoryTest {
     void deveVerificarSeCategoriaExistePorSlug() {
         criarCategoria();
 
-        assertTrue(categoriaRepository.existsBySlug("eletronicos"));
+        assertTrue(categoriaRepository.existsBySlugIgnoreCase("eletronicos"));
     }
 
     @Test

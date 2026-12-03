@@ -171,16 +171,6 @@ public class UsuarioService extends BaseService<Usuario> {
         return converterParaDetalhadoResponseDTO(buscarEntidadePorEmail(email));
     }
 
-    // LISTAR TODOS SIMPLES
-    @Transactional(readOnly = true)
-    public List<UsuarioResponseDTO> listarTodosSimples() {
-
-        return usuarioRepository.findAll()
-                .stream()
-                .map(this::converterParaResponseDTO)
-                .toList();
-    }
-
     // LISTAR TODOS DETALHADAMENTE
     @Transactional(readOnly = true)
     public List<UsuarioDetalhadoResponseDTO> listarTodosDetalhados() {

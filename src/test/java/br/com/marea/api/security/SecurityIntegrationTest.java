@@ -1,7 +1,16 @@
 package br.com.marea.api.security;
 
+import br.com.marea.api.model.Categoria;
+import br.com.marea.api.model.Endereco;
+import br.com.marea.api.model.Pedido;
+import br.com.marea.api.model.Produto;
 import br.com.marea.api.model.Usuario;
+import br.com.marea.api.repository.CategoriaRepository;
+import br.com.marea.api.repository.EnderecoRepository;
+import br.com.marea.api.repository.PedidoRepository;
+import br.com.marea.api.repository.ProdutoRepository;
 import br.com.marea.api.repository.UsuarioRepository;
+import br.com.marea.api.util.enuns.StatusPedido;
 import br.com.marea.api.util.enuns.TipoPerfil;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -16,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -23,6 +33,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -52,6 +63,18 @@ class SecurityIntegrationTest {
 
     @Autowired
     private JwtProperties jwtProperties;
+
+    @Autowired
+    private CategoriaRepository categoriaRepository;
+
+    @Autowired
+    private ProdutoRepository produtoRepository;
+
+    @Autowired
+    private EnderecoRepository enderecoRepository;
+
+    @Autowired
+    private PedidoRepository pedidoRepository;
 
     private String email(String prefixo) {
         return prefixo + UUID.randomUUID().toString().substring(0, 8)
@@ -92,6 +115,59 @@ class SecurityIntegrationTest {
 
     private String bearer(String token) {
         return "Bearer " + token;
+    }
+
+    private Categoria criarCategoria(String nome, boolean ativo) {
+        Categoria categoria = new Categoria();
+        categoria.setNome(nome);
+        categoria.setSlug("cat-" + UUID.randomUUID().toString().substring(0, 8));
+        categoria.setAtivo(ativo);
+        return categoriaRepository.saveAndFlush(categoria);
+    }
+
+    private Produto criarProduto(
+            Categoria categoria,
+            String nome,
+            boolean ativo,
+            boolean publicado) {
+
+        Produto produto = new Produto();
+        produto.setCategoria(categoria);
+        produto.setNome(nome);
+        produto.setSlug("produto-" + UUID.randomUUID().toString().substring(0, 8));
+        produto.setDescricao("Produto de teste");
+        produto.setImagemUrl("https://exemplo.com/produto.png");
+        produto.setGuiaMedidas("Guia de medidas");
+        produto.setPreco(new BigDecimal("100.00"));
+        produto.setAtivo(ativo);
+        produto.setPublicado(publicado);
+        return produtoRepository.saveAndFlush(produto);
+    }
+
+    private Endereco criarEndereco(Usuario usuario) {
+        Endereco endereco = new Endereco();
+        endereco.setUsuario(usuario);
+        endereco.setDestinatario(usuario.getNome());
+        endereco.setCep("58000000");
+        endereco.setLogradouro("Rua Principal");
+        endereco.setNumero("100");
+        endereco.setBairro("Centro");
+        endereco.setCidade("João Pessoa");
+        endereco.setUf("PB");
+        endereco.setPrincipal(true);
+        endereco.setAtivo(true);
+        return enderecoRepository.saveAndFlush(endereco);
+    }
+
+    private Pedido criarPedido(Usuario usuario, Endereco endereco) {
+        Pedido pedido = new Pedido();
+        pedido.setUsuario(usuario);
+        pedido.setEndereco(endereco);
+        pedido.setStatus(StatusPedido.AGUARDANDO_PAGAMENTO);
+        pedido.setSubtotal(new BigDecimal("100.00"));
+        pedido.setFrete(new BigDecimal("10.00"));
+        pedido.setTotal(new BigDecimal("110.00"));
+        return pedidoRepository.saveAndFlush(pedido);
     }
 
     @Test
@@ -367,5 +443,173 @@ class SecurityIntegrationTest {
                                 """.formatted(cliente.getEmail())))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.status").value(429));
+    }
+
+    @Test
+    void authMeDeveRetornarUsuarioAutenticado() throws Exception {
+        Usuario cliente = criarUsuario(
+                email("me"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+
+        String token = login(cliente.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(cliente.getId().intValue()))
+                .andExpect(jsonPath("$.email").value(cliente.getEmail()));
+    }
+
+    @Test
+    void authMeSemTokenDeveRetornar401() throws Exception {
+        mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void corsDevePermitirOrigemConfigurada() throws Exception {
+        mockMvc.perform(get("/api/produtos")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(
+                        HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN,
+                        "http://localhost:5173"))
+                .andExpect(header().string(
+                        HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS,
+                        "true"));
+    }
+
+    @Test
+    void corsDeveNegarOrigemNaoConfigurada() throws Exception {
+        mockMvc.perform(get("/api/produtos")
+                        .header(HttpHeaders.ORIGIN, "http://malicioso.example"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ativacaoDeUsuarioDeveExigirAdmin() throws Exception {
+        Usuario alvo = criarUsuario(
+                email("alvo-ativar"), SENHA_PADRAO, TipoPerfil.CLIENTE, false);
+        Usuario cliente = criarUsuario(
+                email("solicitante"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+        Usuario admin = criarUsuario(
+                email("admin-ativar"), SENHA_PADRAO, TipoPerfil.ADMIN, true);
+
+        String tokenCliente = login(cliente.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(patch("/api/usuarios/" + alvo.getId() + "/ativar")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tokenCliente)))
+                .andExpect(status().isForbidden());
+
+        String tokenAdmin = login(admin.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(patch("/api/usuarios/" + alvo.getId() + "/ativar")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ativo").value(true));
+    }
+
+    @Test
+    void ativacaoDeUsuarioJaAtivoDeveRetornar400() throws Exception {
+        Usuario admin = criarUsuario(
+                email("admin-ja-ativo"), SENHA_PADRAO, TipoPerfil.ADMIN, true);
+        Usuario cliente = criarUsuario(
+                email("cliente-ja-ativo"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+
+        String tokenAdmin = login(admin.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(patch("/api/usuarios/" + cliente.getId() + "/ativar")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem")
+                        .value("Este usuário já está ativo"));
+    }
+
+    @Test
+    void ativacaoDeUsuarioInexistenteDeveRetornar404() throws Exception {
+        Usuario admin = criarUsuario(
+                email("admin-ativar-404"), SENHA_PADRAO, TipoPerfil.ADMIN, true);
+
+        String tokenAdmin = login(admin.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(patch("/api/usuarios/999999/ativar")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+    }
+
+    @Test
+    void clienteNaoDeveAcessarEnderecosDeOutroUsuario() throws Exception {
+        Usuario dono = criarUsuario(
+                email("dono-endereco"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+        Usuario outro = criarUsuario(
+                email("outro-endereco"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+
+        criarEndereco(dono);
+
+        String token = login(outro.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(get("/api/usuarios/" + dono.getId() + "/enderecos")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    void clienteNaoDeveAcessarPedidosDeOutroUsuario() throws Exception {
+        Usuario dono = criarUsuario(
+                email("dono-pedido"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+        Usuario outro = criarUsuario(
+                email("outro-pedido"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+
+        String token = login(outro.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(get("/api/usuarios/" + dono.getId() + "/pedidos")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
+    void pedidoDeOutroUsuarioNaPropriaRotaDeveRetornar404() throws Exception {
+        Usuario dono = criarUsuario(
+                email("dono-do-pedido"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+        Usuario outro = criarUsuario(
+                email("outro-do-pedido"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+
+        Endereco endereco = criarEndereco(dono);
+        Pedido pedido = criarPedido(dono, endereco);
+
+        String token = login(outro.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(get("/api/usuarios/" + outro.getId()
+                        + "/pedidos/" + pedido.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.mensagem").value(
+                        "Pedido não encontrado com o ID: " + pedido.getId()));
+    }
+
+    @Test
+    void catalogoPublicoNaoDeveExporProdutosInativosOuRascunhos() throws Exception {
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        String nome = "Vitrine " + sufixo;
+
+        Categoria ativa = criarCategoria("Cat Ativa " + sufixo, true);
+        Categoria inativa = criarCategoria("Cat Inativa " + sufixo, false);
+
+        Produto ativo = criarProduto(ativa, nome, true, true);
+        criarProduto(ativa, nome, false, true);
+        criarProduto(ativa, nome, true, false);
+        criarProduto(inativa, nome, true, true);
+
+        mockMvc.perform(get("/api/produtos")
+                        .param("nome", nome)
+                        .param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].id")
+                        .value(ativo.getId().intValue()));
     }
 }

@@ -157,6 +157,17 @@ class UsuarioControllerTest {
     }
 
     @Test
+    void deveAtivarUsuario() throws Exception {
+        when(usuarioService.ativarUsuario(1L))
+                .thenReturn(new UsuarioResponseDTO(
+                        1L, "Ana Silva", "ana@exemplo.com", TipoPerfil.CLIENTE, true));
+
+        mockMvc.perform(patch("/api/usuarios/1/ativar"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ativo").value(true));
+    }
+
+    @Test
     void deveAlterarSenhaComSucesso() throws Exception {
         mockMvc.perform(patch("/api/usuarios/1/senha")
                         .contentType(MediaType.APPLICATION_JSON)

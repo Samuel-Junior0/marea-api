@@ -278,4 +278,27 @@ public class UsuarioController {
     public UsuarioResponseDTO desativar(@PathVariable Long id) {
         return usuarioService.desativarUsuario(id);
     }
+
+    @PatchMapping("/{id}/ativar")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(
+            summary = "Ativar usuário",
+            description = "Reativa um usuário previamente desativado.")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Usuário ativado",
+                    content = @Content(schema = @Schema(implementation = UsuarioResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Usuário já está ativo",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Usuário não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public UsuarioResponseDTO ativar(@PathVariable Long id) {
+        return usuarioService.ativarUsuario(id);
+    }
 }
