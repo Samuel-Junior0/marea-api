@@ -724,9 +724,9 @@ marea-api/
 - **Respostas sensíveis sem cache.** `/api/auth/login` e `/api/auth/me` enviam `Cache-Control: no-store` e `Pragma: no-cache`.
 - **Primeiro ADMIN via bootstrap.** Sem `ADMIN_EMAIL`/`ADMIN_PASSWORD`, um banco novo fica sem ADMIN, e não há rota pública para criar o primeiro administrador. A senha informada precisa atender à política mínima.
 - **Testes com H2.** A suíte não valida o comportamento específico do PostgreSQL; migrations e queries são validadas no ambiente real.
-- **Notificação por e-mail é opcional.** Sem SMTP configurado (`NOTIFICACAO_EMAIL_HABILITADA=false`), a mudança de status apenas gera log. O envio ocorre após o commit, com até 3 tentativas, e uma falha não desfaz o pedido. O health check não depende do SMTP (`management.health.mail.enabled=false`), pois o e-mail é best-effort.
+- **Notificação por e-mail é opcional.** Sem SMTP configurado (`NOTIFICACAO_EMAIL_HABILITADA=false`), mudanças de status e de rastreio apenas geram log. O envio ocorre após o commit, com até 3 tentativas, e uma falha não desfaz o pedido. O health check não depende do SMTP (`management.health.mail.enabled=false`), pois o e-mail é best-effort.
 - **Expiração de pedidos.** O job roda a cada 15 minutos; o prazo e o intervalo são configuráveis em `app.pedido.expiracao-horas` e `app.pedido.expiracao-intervalo-ms`.
-- **Migrations em PostgreSQL.** As migrations foram validadas contra PostgreSQL 17 com Flyway e `ddl-auto=validate`; os testes automatizados usam H2 com `ddl-auto=create-drop`.
+- **Migrations em PostgreSQL.** As migrations `V1`–`V7` foram validadas contra PostgreSQL 17 com Flyway e `ddl-auto=validate`; os testes automatizados usam H2 com `ddl-auto=create-drop`.
 
 ---
 
