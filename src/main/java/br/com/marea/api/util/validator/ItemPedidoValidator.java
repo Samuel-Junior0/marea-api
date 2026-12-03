@@ -1,14 +1,27 @@
 package br.com.marea.api.util.validator;
 
-import br.com.marea.api.model.Produto;
+import br.com.marea.api.model.ProdutoVariacao;
 
 import java.util.Set;
 
 public class ItemPedidoValidator {
 
-    // VALIDAR PRODUTO DO ITEM
-    public static void validarProduto(Produto produto) {
-        ProdutoValidator.validarProdutoAtivo(produto);
+    // VALIDAR VARIAÇÃO DO ITEM
+    public static void validarVariacao(ProdutoVariacao variacao) {
+
+        Validator.validarEntidade(variacao, "Variação do produto");
+
+        if (!variacao.isAtivo()) {
+            throw new IllegalArgumentException(
+                    "A variação do produto está inativa");
+        }
+
+        ProdutoValidator.validarProdutoAtivo(variacao.getProduto());
+
+        if (!variacao.getProduto().getCategoria().isAtivo()) {
+            throw new IllegalArgumentException(
+                    "A categoria do produto está inativa");
+        }
     }
 
     // VALIDAR QUANTIDADE
@@ -22,26 +35,28 @@ public class ItemPedidoValidator {
     }
 
     // VALIDAR ESTOQUE DISPONÍVEL
-    public static void validarEstoque(Produto produto, int quantidade) {
+    public static void validarEstoque(ProdutoVariacao variacao, int quantidade) {
 
-        Validator.validarEntidade(produto, "Produto");
+        Validator.validarEntidade(variacao, "Variação do produto");
         validarQuantidade(quantidade);
 
-        if (produto.getEstoque() < quantidade) {
+        if (variacao.getEstoque() < quantidade) {
             throw new IllegalArgumentException(
-                    "Estoque insuficiente para o produto: " + produto.getNome()
-                            + ". Disponível: " + produto.getEstoque());
+                    "Estoque insuficiente para a variação SKU "
+                            + variacao.getSku() + ". Disponível: "
+                            + variacao.getEstoque());
         }
     }
 
-    // VALIDAR PRODUTO DUPLICADO NO PEDIDO
-    public static void validarProdutoDuplicado(Set<Long> produtosIds, Long produtoId) {
+    // VALIDAR VARIAÇÃO DUPLICADA NO PEDIDO
+    public static void validarProdutoDuplicado(
+            Set<Long> variacoesIds, Long variacaoId) {
 
-        Validator.validarId(produtoId);
+        Validator.validarId(variacaoId);
 
-        if (!produtosIds.add(produtoId)) {
+        if (!variacoesIds.add(variacaoId)) {
             throw new IllegalArgumentException(
-                    "O pedido não pode conter o mesmo produto mais de uma vez");
+                    "O pedido não pode conter a mesma variação mais de uma vez");
         }
     }
 }

@@ -9,11 +9,13 @@ import br.com.marea.api.model.Categoria;
 import br.com.marea.api.model.Endereco;
 import br.com.marea.api.model.Pedido;
 import br.com.marea.api.model.Produto;
+import br.com.marea.api.model.ProdutoVariacao;
 import br.com.marea.api.model.Usuario;
 import br.com.marea.api.repository.CategoriaRepository;
 import br.com.marea.api.repository.EnderecoRepository;
 import br.com.marea.api.repository.PedidoRepository;
 import br.com.marea.api.repository.ProdutoRepository;
+import br.com.marea.api.repository.ProdutoVariacaoRepository;
 import br.com.marea.api.repository.UsuarioRepository;
 import br.com.marea.api.service.EnderecoService;
 import br.com.marea.api.service.PedidoService;
@@ -68,6 +70,9 @@ class PedidoServiceTest {
     @Autowired
     private ProdutoRepository produtoRepository;
 
+    @Autowired
+    private ProdutoVariacaoRepository produtoVariacaoRepository;
+
     private Usuario criarUsuario(String identificador) {
         Usuario usuario = new Usuario();
         usuario.setNome("Cliente " + identificador);
@@ -98,7 +103,7 @@ class PedidoServiceTest {
         return enderecoRepository.save(endereco);
     }
 
-    private Produto criarProduto(int estoque, boolean ativo) {
+    private ProdutoVariacao criarProduto(int estoque, boolean ativo) {
         String identificador = String.valueOf(System.nanoTime());
 
         Categoria categoria = new Categoria();
@@ -113,15 +118,25 @@ class PedidoServiceTest {
         produto.setSlug("produto-" + identificador);
         produto.setDescricao("Produto de teste");
         produto.setPreco(new BigDecimal("100.00"));
-        produto.setEstoque(estoque);
         produto.setAtivo(ativo);
+        produto.setPublicado(true);
 
-        return produtoRepository.save(produto);
+        produtoRepository.save(produto);
+
+        ProdutoVariacao variacao = new ProdutoVariacao();
+        variacao.setProduto(produto);
+        variacao.setCor("Padrão");
+        variacao.setTamanho("Único");
+        variacao.setSku("SKU-" + identificador);
+        variacao.setEstoque(estoque);
+        variacao.setAtivo(true);
+
+        return produtoVariacaoRepository.save(variacao);
     }
 
-    private PedidoRequestDTO criarRequest(Long enderecoId, Long produtoId, int quantidade) {
+    private PedidoRequestDTO criarRequest(Long enderecoId, Long variacaoId, int quantidade) {
         ItemPedidoRequestDTO item = new ItemPedidoRequestDTO();
-        item.setProdutoId(produtoId);
+        item.setVariacaoId(variacaoId);
         item.setQuantidade(quantidade);
 
         PedidoRequestDTO dto = new PedidoRequestDTO();
@@ -158,40 +173,56 @@ class PedidoServiceTest {
     void deveCadastrarPedidoECalcularValores() {
         Usuario usuario = criarUsuario("calculo");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao variacao = criarProduto(10, true);
 
         PedidoResponseDTO resposta = pedidoService.cadastrar(
-                usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 2));
+                usuario.getId(), criarRequest(endereco.getId(), variacao.getId(), 2));
 
         assertEquals(StatusPedido.AGUARDANDO_PAGAMENTO, resposta.getStatus());
         assertEquals(new BigDecimal("200.00"), resposta.getSubtotal());
         assertEquals(new BigDecimal("20.00"), resposta.getFrete());
         assertEquals(new BigDecimal("220.00"), resposta.getTotal());
 
-        Produto produtoAtualizado = produtoRepository.findById(produto.getId()).orElseThrow();
-        assertEquals(8, produtoAtualizado.getEstoque());
+        ProdutoVariacao atualizada = produtoVariacaoRepository
+                .findById(variacao.getId()).orElseThrow();
+        assertEquals(8, atualizada.getEstoque());
     }
 
     @Test
     void deveImpedirPedidoComEstoqueInsuficiente() {
         Usuario usuario = criarUsuario("estoque");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(1, true);
+        ProdutoVariacao variacao = criarProduto(1, true);
 
         assertThrows(IllegalArgumentException.class,
                 () -> pedidoService.cadastrar(
-                        usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 2)));
+                        usuario.getId(), criarRequest(endereco.getId(), variacao.getId(), 2)));
     }
 
     @Test
     void deveImpedirPedidoComProdutoInativo() {
         Usuario usuario = criarUsuario("inativo");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, false);
+        ProdutoVariacao variacao = criarProduto(10, false);
 
         assertThrows(IllegalArgumentException.class,
                 () -> pedidoService.cadastrar(
-                        usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1)));
+                        usuario.getId(), criarRequest(endereco.getId(), variacao.getId(), 1)));
+    }
+
+    @Test
+    void deveImpedirPedidoComProdutoNaoPublicado() {
+        Usuario usuario = criarUsuario("rascunho");
+        Endereco endereco = criarEndereco(usuario);
+        ProdutoVariacao variacao = criarProduto(10, true);
+
+        Produto produto = variacao.getProduto();
+        produto.setPublicado(false);
+        produtoRepository.save(produto);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> pedidoService.cadastrar(
+                        usuario.getId(), criarRequest(endereco.getId(), variacao.getId(), 1)));
     }
 
     @Test
@@ -199,11 +230,11 @@ class PedidoServiceTest {
         Usuario usuario = criarUsuario("dono");
         Usuario outroUsuario = criarUsuario("outro");
         Endereco enderecoOutro = criarEndereco(outroUsuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao variacao = criarProduto(10, true);
 
         assertThrows(IllegalArgumentException.class,
                 () -> pedidoService.cadastrar(
-                        usuario.getId(), criarRequest(enderecoOutro.getId(), produto.getId(), 1)));
+                        usuario.getId(), criarRequest(enderecoOutro.getId(), variacao.getId(), 1)));
     }
 
     @Test
@@ -223,10 +254,10 @@ class PedidoServiceTest {
     void deveImpedirProdutoDuplicadoNoPedido() {
         Usuario usuario = criarUsuario("duplicado");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao variacao = criarProduto(10, true);
 
         ItemPedidoRequestDTO item = new ItemPedidoRequestDTO();
-        item.setProdutoId(produto.getId());
+        item.setVariacaoId(variacao.getId());
         item.setQuantidade(1);
 
         PedidoRequestDTO dto = new PedidoRequestDTO();
@@ -241,7 +272,7 @@ class PedidoServiceTest {
     void deveAlterarStatusSeguindoFluxoPermitido() {
         Usuario usuario = criarUsuario("fluxo");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         PedidoResponseDTO pedido = pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1));
@@ -260,7 +291,7 @@ class PedidoServiceTest {
     void deveImpedirTransicaoDeStatusInvalida() {
         Usuario usuario = criarUsuario("transicao");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         PedidoResponseDTO pedido = pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1));
@@ -274,17 +305,17 @@ class PedidoServiceTest {
     void deveRestaurarEstoqueAoCancelarPedido() {
         Usuario usuario = criarUsuario("cancelamento");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         PedidoResponseDTO pedido = pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 3));
 
-        assertEquals(7, produtoRepository.findById(produto.getId())
+        assertEquals(7, produtoVariacaoRepository.findById(produto.getId())
                 .orElseThrow().getEstoque());
 
         pedidoService.alterarStatus(pedido.getId(), status(StatusPedido.CANCELADO));
 
-        assertEquals(10, produtoRepository.findById(produto.getId())
+        assertEquals(10, produtoVariacaoRepository.findById(produto.getId())
                 .orElseThrow().getEstoque());
     }
 
@@ -292,7 +323,7 @@ class PedidoServiceTest {
     void deveImpedirCancelamentoAposEnvio() {
         Usuario usuario = criarUsuario("envio");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         PedidoResponseDTO pedido = pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1));
@@ -310,7 +341,7 @@ class PedidoServiceTest {
     void deveImpedirExclusaoDePedidoNaoCancelado() {
         Usuario usuario = criarUsuario("exclusao-nao-cancelado");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         PedidoResponseDTO pedido = pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1));
@@ -323,7 +354,7 @@ class PedidoServiceTest {
     void deveExcluirPedidoCancelado() {
         Usuario usuario = criarUsuario("exclusao-cancelado");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         PedidoResponseDTO pedido = pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1));
@@ -338,20 +369,20 @@ class PedidoServiceTest {
     void deveImpedirExclusaoDeProdutoUtilizadoEmPedido() {
         Usuario usuario = criarUsuario("produto-usado");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1));
 
         assertThrows(IllegalArgumentException.class,
-                () -> produtoService.excluir(produto.getId()));
+                () -> produtoService.excluir(produto.getProduto().getId()));
     }
 
     @Test
     void deveImpedirAlteracaoDeEnderecoUtilizadoEmPedido() {
         Usuario usuario = criarUsuario("endereco-alterado");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1));
@@ -366,7 +397,7 @@ class PedidoServiceTest {
     void deveImpedirExclusaoDeEnderecoUtilizadoEmPedido() {
         Usuario usuario = criarUsuario("endereco-excluido");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1));
@@ -379,7 +410,7 @@ class PedidoServiceTest {
     void deveBuscarPedidosDoUsuario() {
         Usuario usuario = criarUsuario("busca");
         Endereco endereco = criarEndereco(usuario);
-        Produto produto = criarProduto(10, true);
+        ProdutoVariacao produto = criarProduto(10, true);
 
         PedidoResponseDTO pedido = pedidoService.cadastrar(
                 usuario.getId(), criarRequest(endereco.getId(), produto.getId(), 1));

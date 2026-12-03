@@ -3,6 +3,7 @@ package br.com.marea.api.produtoTests;
 import br.com.marea.api.dto.produtoDTOS.ProdutoRequestDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoResponseDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoUpdateDTO;
+import br.com.marea.api.dto.produtoDTOS.ProdutoVariacaoRequestDTO;
 import br.com.marea.api.exception.InformacaoJaCadastradaException;
 import br.com.marea.api.model.Categoria;
 import br.com.marea.api.model.Produto;
@@ -55,6 +56,16 @@ class ProdutoServiceTest {
         return categoriaRepository.save(categoria);
     }
 
+    private ProdutoVariacaoRequestDTO criarVariacao(String sku, int estoque) {
+        ProdutoVariacaoRequestDTO variacao = new ProdutoVariacaoRequestDTO();
+        variacao.setCor("Padrão");
+        variacao.setTamanho("Único");
+        variacao.setSku(sku);
+        variacao.setEstoque(estoque);
+
+        return variacao;
+    }
+
     private ProdutoRequestDTO criarRequest(Categoria categoria, String slug) {
         ProdutoRequestDTO dto = new ProdutoRequestDTO();
         dto.setCategoriaId(categoria.getId());
@@ -62,8 +73,9 @@ class ProdutoServiceTest {
         dto.setSlug(slug);
         dto.setDescricao("Descrição do produto");
         dto.setPreco(new BigDecimal("99.90"));
-        dto.setEstoque(10);
         dto.setImagemUrl("https://exemplo.com/produto.png");
+        dto.setGuiaMedidas("Guia de medidas");
+        dto.setVariacoes(List.of(criarVariacao("SKU-" + slug, 10)));
 
         return dto;
     }
@@ -114,7 +126,7 @@ class ProdutoServiceTest {
     void deveImpedirEstoqueNegativo() {
         Categoria categoria = criarCategoria(true);
         ProdutoRequestDTO dto = criarRequest(categoria, "produto-estoque-negativo");
-        dto.setEstoque(-1);
+        dto.setVariacoes(List.of(criarVariacao("SKU-estoque-negativo", -1)));
 
         assertThrows(IllegalArgumentException.class,
                 () -> produtoService.cadastrar(dto));
@@ -132,8 +144,10 @@ class ProdutoServiceTest {
         dto.setSlug("produto-atualizado");
         dto.setDescricao("Nova descrição");
         dto.setPreco(new BigDecimal("150.00"));
-        dto.setEstoque(20);
         dto.setImagemUrl("https://exemplo.com/novo.png");
+        dto.setGuiaMedidas("Novo guia");
+        dto.setVariacoes(List.of(
+                criarVariacao("SKU-produto-atualizado-novo", 20)));
 
         ProdutoResponseDTO atualizado = produtoService.atualizar(produto.getId(), dto);
 
@@ -154,7 +168,6 @@ class ProdutoServiceTest {
         dto.setNome("Produto Dois");
         dto.setSlug("produto-um");
         dto.setPreco(new BigDecimal("10.00"));
-        dto.setEstoque(1);
 
         assertThrows(InformacaoJaCadastradaException.class,
                 () -> produtoService.atualizar(produtoDois.getId(), dto));
@@ -201,5 +214,93 @@ class ProdutoServiceTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> categoriaService.excluir(categoria.getId()));
+    }
+
+    @Test
+    void deveSomarEstoqueDasVariacoes() {
+        Categoria categoria = criarCategoria(true);
+
+        ProdutoRequestDTO dto = criarRequest(categoria, "produto-variacoes");
+        dto.setVariacoes(List.of(
+                criarVariacao("SKU-variacoes-1", 4),
+                criarVariacao("SKU-variacoes-2", 6)));
+
+        ProdutoResponseDTO produto = produtoService.cadastrar(dto);
+
+        assertEquals(2, produto.getVariacoes().size());
+        assertEquals(10, produto.getEstoque());
+    }
+
+    @Test
+    void deveImpedirSkuDuplicadoEntreProdutos() {
+        Categoria categoria = criarCategoria(true);
+
+        ProdutoRequestDTO primeiro = criarRequest(categoria, "produto-sku-um");
+        primeiro.setVariacoes(List.of(criarVariacao("SKU-REPETIDO", 1)));
+        produtoService.cadastrar(primeiro);
+
+        ProdutoRequestDTO segundo = criarRequest(categoria, "produto-sku-dois");
+        segundo.setVariacoes(List.of(criarVariacao("SKU-REPETIDO", 1)));
+
+        assertThrows(InformacaoJaCadastradaException.class,
+                () -> produtoService.cadastrar(segundo));
+    }
+
+    @Test
+    void devePublicarSomenteProdutoCompleto() {
+        Categoria categoria = criarCategoria(true);
+        ProdutoResponseDTO produto = produtoService.cadastrar(
+                criarRequest(categoria, "produto-publicavel"));
+
+        assertFalse(produto.isPublicado());
+
+        ProdutoResponseDTO publicado = produtoService.publicar(produto.getId());
+
+        assertTrue(publicado.isPublicado());
+    }
+
+    @Test
+    void deveListarFaltantesAoImpedirPublicacaoIncompleta() {
+        Categoria categoria = criarCategoria(true);
+
+        ProdutoRequestDTO dto = criarRequest(categoria, "produto-incompleto");
+        dto.setDescricao(null);
+        dto.setImagemUrl(null);
+        dto.setGuiaMedidas(null);
+
+        ProdutoResponseDTO produto = produtoService.cadastrar(dto);
+
+        IllegalArgumentException erro = assertThrows(
+                IllegalArgumentException.class,
+                () -> produtoService.publicar(produto.getId()));
+
+        assertTrue(erro.getMessage().contains("descricao"));
+        assertTrue(erro.getMessage().contains("imagemUrl"));
+        assertTrue(erro.getMessage().contains("guiaMedidas"));
+    }
+
+    @Test
+    void catalogoPublicoDeveOcultarRascunhosEDesativados() {
+        Categoria categoria = criarCategoria(true);
+
+        ProdutoResponseDTO rascunho = produtoService.cadastrar(
+                criarRequest(categoria, "produto-rascunho"));
+
+        ProdutoResponseDTO publicado = produtoService.cadastrar(
+                criarRequest(categoria, "produto-publicado"));
+        produtoService.publicar(publicado.getId());
+
+        ProdutoResponseDTO inativo = produtoService.cadastrar(
+                criarRequest(categoria, "produto-inativo"));
+        produtoService.publicar(inativo.getId());
+        produtoService.desativar(inativo.getId());
+
+        List<String> slugs = produtoService.listarPublicosDetalhados().stream()
+                .map(detalhado -> detalhado.getSlug())
+                .toList();
+
+        assertTrue(slugs.contains("produto-publicado"));
+        assertFalse(slugs.contains("produto-rascunho"));
+        assertFalse(slugs.contains("produto-inativo"));
     }
 }

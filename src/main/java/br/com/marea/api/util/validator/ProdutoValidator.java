@@ -3,9 +3,13 @@ package br.com.marea.api.util.validator;
 import br.com.marea.api.exception.InformacaoJaCadastradaException;
 import br.com.marea.api.model.Categoria;
 import br.com.marea.api.model.Produto;
+import br.com.marea.api.model.ProdutoVariacao;
 import br.com.marea.api.repository.ProdutoRepository;
+import br.com.marea.api.repository.ProdutoVariacaoRepository;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ProdutoValidator {
 
@@ -64,6 +68,53 @@ public class ProdutoValidator {
         }
     }
 
+    // VALIDAR SKU JÁ CADASTRADO
+    public static void validarSkuCadastrado(
+            String sku,
+            Long idAtual,
+            ProdutoVariacaoRepository produtoVariacaoRepository) {
+
+        Validator.validarString(sku, "SKU");
+        Validator.validarEntidade(
+                produtoVariacaoRepository, "Repositório de variações");
+
+        boolean existe = idAtual == null
+                ? produtoVariacaoRepository.existsBySku(sku)
+                : produtoVariacaoRepository.existsBySkuAndIdNot(sku, idAtual);
+
+        if (existe) {
+            throw new InformacaoJaCadastradaException(
+                    "Este SKU de variação já está cadastrado");
+        }
+    }
+
+    // VALIDAR PUBLICAÇÃO DO PRODUTO
+    public static void validarPublicacao(Produto produto) {
+
+        Validator.validarEntidade(produto, "Produto");
+
+        List<String> camposFaltantes = new ArrayList<>();
+
+        if (textoVazio(produto.getDescricao())) {
+            camposFaltantes.add("descricao");
+        }
+        if (textoVazio(produto.getImagemUrl())) {
+            camposFaltantes.add("imagemUrl");
+        }
+        if (textoVazio(produto.getGuiaMedidas())) {
+            camposFaltantes.add("guiaMedidas");
+        }
+        if (produto.getVariacoes().stream().noneMatch(ProdutoVariacao::isAtivo)) {
+            camposFaltantes.add("variacoes");
+        }
+
+        if (!camposFaltantes.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Não é possível publicar o produto. Campos obrigatórios: "
+                            + String.join(", ", camposFaltantes));
+        }
+    }
+
     // VALIDAR PRODUTO ATIVO
     public static void validarProdutoAtivo(Produto produto) {
 
@@ -71,6 +122,9 @@ public class ProdutoValidator {
 
         if (!produto.isAtivo()) {
             throw new IllegalArgumentException("O produto está inativo");
+        }
+        if (!produto.isPublicado()) {
+            throw new IllegalArgumentException("O produto não está publicado");
         }
     }
 
@@ -81,5 +135,9 @@ public class ProdutoValidator {
             throw new IllegalArgumentException(
                     "Este produto já foi utilizado em pedidos e não pode ser excluído; desative-o");
         }
+    }
+
+    private static boolean textoVazio(String valor) {
+        return valor == null || valor.isBlank();
     }
 }

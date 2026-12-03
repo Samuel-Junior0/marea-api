@@ -5,6 +5,7 @@ import lombok.Getter;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 @Getter
 @AllArgsConstructor
@@ -18,7 +19,10 @@ public class ProdutoDetalhadoResponseDTO {
     private BigDecimal preco;
     private int estoque;
     private String imagemUrl;
+    private String guiaMedidas;
     private boolean ativo;
+    private boolean publicado;
+    private List<ProdutoVariacaoResponseDTO> variacoes;
     private Instant criadoEm;
     private Instant atualizadoEm;
 }

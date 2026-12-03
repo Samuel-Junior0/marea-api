@@ -5,12 +5,14 @@ import br.com.marea.api.model.Endereco;
 import br.com.marea.api.model.ItemPedido;
 import br.com.marea.api.model.Pedido;
 import br.com.marea.api.model.Produto;
+import br.com.marea.api.model.ProdutoVariacao;
 import br.com.marea.api.model.Usuario;
 import br.com.marea.api.repository.CategoriaRepository;
 import br.com.marea.api.repository.EnderecoRepository;
 import br.com.marea.api.repository.ItemPedidoRepository;
 import br.com.marea.api.repository.PedidoRepository;
 import br.com.marea.api.repository.ProdutoRepository;
+import br.com.marea.api.repository.ProdutoVariacaoRepository;
 import br.com.marea.api.repository.UsuarioRepository;
 import br.com.marea.api.util.enuns.StatusPedido;
 import br.com.marea.api.util.enuns.TipoPerfil;
@@ -47,6 +49,9 @@ class PedidoRepositoryTest {
 
     @Autowired
     private ProdutoRepository produtoRepository;
+
+    @Autowired
+    private ProdutoVariacaoRepository produtoVariacaoRepository;
 
     private Usuario criarUsuario(String email) {
         Usuario usuario = new Usuario();
@@ -90,10 +95,20 @@ class PedidoRepositoryTest {
         produto.setNome("Notebook");
         produto.setSlug("notebook");
         produto.setPreco(new BigDecimal("3500.00"));
-        produto.setEstoque(10);
         produto.setAtivo(true);
 
-        return produtoRepository.save(produto);
+        produtoRepository.save(produto);
+
+        ProdutoVariacao variacao = new ProdutoVariacao();
+        variacao.setProduto(produto);
+        variacao.setCor("Padrão");
+        variacao.setTamanho("Único");
+        variacao.setSku("SKU-" + produto.getSlug());
+        variacao.setEstoque(10);
+        variacao.setAtivo(true);
+        produtoVariacaoRepository.save(variacao);
+
+        return produto;
     }
 
     private Pedido criarPedido(Usuario usuario, Endereco endereco, Produto produto,
@@ -106,9 +121,12 @@ class PedidoRepositoryTest {
         pedido.setFrete(new BigDecimal("20.00"));
         pedido.setTotal(new BigDecimal("3520.00"));
 
+        ProdutoVariacao variacao = produtoVariacaoRepository
+                .findByProdutoId(produto.getId()).get(0);
+
         ItemPedido item = new ItemPedido();
         item.setPedido(pedido);
-        item.setProduto(produto);
+        item.setVariacao(variacao);
         item.setQuantidade(1);
         item.setPrecoUnitario(produto.getPreco());
 

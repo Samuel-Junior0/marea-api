@@ -40,7 +40,8 @@ class ProdutoControllerTest {
     private ProdutoDetalhadoResponseDTO produtoDetalhado(Long id, boolean ativo) {
         return new ProdutoDetalhadoResponseDTO(
                 id, 2L, "Roupas", "Camiseta", "camiseta", "Camiseta de algodão",
-                new BigDecimal("49.90"), 10, null, ativo,
+                new BigDecimal("49.90"), 10, null, "Guia",
+                ativo, true, List.of(),
                 Instant.now(), Instant.now());
     }
 
@@ -49,7 +50,8 @@ class ProdutoControllerTest {
         when(produtoService.cadastrar(any()))
                 .thenReturn(new ProdutoResponseDTO(
                         1L, 2L, "Camiseta", "camiseta", null,
-                        new BigDecimal("49.90"), 10, null, true));
+                        new BigDecimal("49.90"), 10, null, "Guia",
+                        true, true, List.of()));
 
         mockMvc.perform(post("/api/produtos")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -59,7 +61,14 @@ class ProdutoControllerTest {
                                   "nome": "Camiseta",
                                   "slug": "camiseta",
                                   "preco": 49.90,
-                                  "estoque": 10
+                                  "variacoes": [
+                                    {
+                                      "cor": "Padrão",
+                                      "tamanho": "Único",
+                                      "sku": "SKU-1",
+                                      "estoque": 10
+                                    }
+                                  ]
                                 }
                                 """))
                 .andExpect(status().isCreated())
@@ -78,7 +87,14 @@ class ProdutoControllerTest {
                                   "nome": "Camiseta",
                                   "slug": "camiseta",
                                   "preco": -1.00,
-                                  "estoque": 10
+                                  "variacoes": [
+                                    {
+                                      "cor": "Padrão",
+                                      "tamanho": "Único",
+                                      "sku": "SKU-1",
+                                      "estoque": 10
+                                    }
+                                  ]
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
@@ -88,7 +104,7 @@ class ProdutoControllerTest {
 
     @Test
     void deveBuscarProdutoPorSlug() throws Exception {
-        when(produtoService.buscarDetalhadoPorSlug("camiseta"))
+        when(produtoService.buscarDetalhadoPublicoPorSlug("camiseta"))
                 .thenReturn(produtoDetalhado(1L, true));
 
         mockMvc.perform(get("/api/produtos/slug/camiseta"))
@@ -99,7 +115,7 @@ class ProdutoControllerTest {
 
     @Test
     void deveRetornar404QuandoProdutoNaoExistir() throws Exception {
-        when(produtoService.buscarDetalhadoPorId(99L))
+        when(produtoService.buscarDetalhadoPublicoPorId(99L))
                 .thenThrow(new RecursoNaoEncontradoException(
                         "Produto não encontrado com o ID: 99"));
 
@@ -118,7 +134,7 @@ class ProdutoControllerTest {
 
     @Test
     void deveListarProdutosComFiltrosCombinados() throws Exception {
-        when(produtoService.filtrarDetalhadosPorPreco(any(), any()))
+        when(produtoService.listarPublicosDetalhados())
                 .thenReturn(List.of(
                         produtoDetalhado(1L, true),
                         produtoDetalhado(2L, false)));

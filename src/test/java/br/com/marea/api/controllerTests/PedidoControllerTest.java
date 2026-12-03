@@ -61,7 +61,7 @@ class PedidoControllerTest {
                                   "enderecoId": 10,
                                   "frete": 10.00,
                                   "itens": [
-                                    { "produtoId": 1, "quantidade": 2 }
+                                    { "variacaoId": 1, "quantidade": 2 }
                                   ]
                                 }
                                 """))

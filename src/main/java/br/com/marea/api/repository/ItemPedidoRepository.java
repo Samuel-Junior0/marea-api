@@ -11,5 +11,7 @@ public interface ItemPedidoRepository extends JpaRepository<ItemPedido, Long> {
 
     boolean existsByPedidoId(Long pedidoId);
 
-    boolean existsByProdutoId(Long produtoId);
+    boolean existsByVariacaoProdutoId(Long produtoId);
+
+    boolean existsByVariacaoId(Long variacaoId);
 }

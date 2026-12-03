@@ -6,6 +6,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Getter
@@ -30,12 +32,30 @@ public class Produto extends BaseModel {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal preco;
 
-    @Column(nullable = false)
-    private int estoque = 0;
-
     @Column(name = "imagem_url", length = 500)
     private String imagemUrl;
 
+    @Column(name = "guia_medidas", columnDefinition = "TEXT")
+    private String guiaMedidas;
+
     @Column(nullable = false)
     private boolean ativo = true;
+
+    @Column(nullable = false)
+    private boolean publicado = false;
+
+    @OneToMany(
+            mappedBy = "produto",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true,
+            fetch = FetchType.LAZY)
+    private List<ProdutoVariacao> variacoes = new ArrayList<>();
+
+    @Transient
+    public int getEstoqueTotal() {
+        return variacoes.stream()
+                .filter(ProdutoVariacao::isAtivo)
+                .mapToInt(ProdutoVariacao::getEstoque)
+                .sum();
+    }
 }

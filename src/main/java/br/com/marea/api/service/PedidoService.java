@@ -1,5 +1,6 @@
 package br.com.marea.api.service;
 
+import br.com.marea.api.config.PedidoProperties;
 import br.com.marea.api.dto.pedidoDTOS.ItemPedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.ItemPedidoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
@@ -10,21 +11,25 @@ import br.com.marea.api.exception.RecursoNaoEncontradoException;
 import br.com.marea.api.model.Endereco;
 import br.com.marea.api.model.ItemPedido;
 import br.com.marea.api.model.Pedido;
-import br.com.marea.api.model.Produto;
+import br.com.marea.api.model.ProdutoVariacao;
 import br.com.marea.api.model.Usuario;
+import br.com.marea.api.notificacao.PedidoStatusAlteradoEvent;
 import br.com.marea.api.repository.EnderecoRepository;
 import br.com.marea.api.repository.PedidoRepository;
-import br.com.marea.api.repository.ProdutoRepository;
+import br.com.marea.api.repository.ProdutoVariacaoRepository;
 import br.com.marea.api.repository.UsuarioRepository;
 import br.com.marea.api.util.enuns.StatusPedido;
 import br.com.marea.api.util.validator.ItemPedidoValidator;
 import br.com.marea.api.util.validator.PedidoValidator;
 import br.com.marea.api.util.validator.Validator;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -36,20 +41,29 @@ public class PedidoService extends BaseService<Pedido> {
     private final PedidoRepository pedidoRepository;
     private final UsuarioRepository usuarioRepository;
     private final EnderecoRepository enderecoRepository;
-    private final ProdutoRepository produtoRepository;
+    private final ProdutoVariacaoRepository produtoVariacaoRepository;
+    private final PedidoProperties pedidoProperties;
+    private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
     public PedidoService(
             PedidoRepository pedidoRepository,
             UsuarioRepository usuarioRepository,
             EnderecoRepository enderecoRepository,
-            ProdutoRepository produtoRepository
+            ProdutoVariacaoRepository produtoVariacaoRepository,
+            PedidoProperties pedidoProperties,
+            Clock clock,
+            ApplicationEventPublisher eventPublisher
     ) {
         super(pedidoRepository);
 
         this.pedidoRepository = pedidoRepository;
         this.usuarioRepository = usuarioRepository;
         this.enderecoRepository = enderecoRepository;
-        this.produtoRepository = produtoRepository;
+        this.produtoVariacaoRepository = produtoVariacaoRepository;
+        this.pedidoProperties = pedidoProperties;
+        this.clock = clock;
+        this.eventPublisher = eventPublisher;
     }
 
     // CADASTRO
@@ -83,10 +97,22 @@ public class PedidoService extends BaseService<Pedido> {
 
         BigDecimal subtotal = adicionarItens(pedido, dto.getItens());
 
+        int totalItens = dto.getItens().stream()
+                .mapToInt(ItemPedidoRequestDTO::getQuantidade)
+                .sum();
+
+        PedidoValidator.validarPedidoMinimo(
+                totalItens,
+                subtotal,
+                pedidoProperties.getMinimoItens(),
+                pedidoProperties.getMinimoValor());
+
         pedido.setSubtotal(subtotal);
         pedido.setTotal(subtotal.add(frete));
 
         pedidoRepository.save(pedido);
+
+        publicarNotificacao(pedido);
 
         return converterParaResponseDTO(pedido);
     }
@@ -219,7 +245,31 @@ public class PedidoService extends BaseService<Pedido> {
 
         pedidoRepository.save(pedido);
 
+        publicarNotificacao(pedido);
+
         return converterParaResponseDTO(pedido);
+    }
+
+    // EXPIRAÇÃO DE PEDIDOS AGUARDANDO PAGAMENTO (RF-03)
+
+    // CANCELAR PEDIDOS EXPIRADOS E RESTAURAR O ESTOQUE
+    public int cancelarExpirados() {
+
+        Instant limite = Instant.now(clock)
+                .minus(pedidoProperties.getExpiracaoHoras(), ChronoUnit.HOURS);
+
+        List<Pedido> expirados = pedidoRepository
+                .findByStatusAndCriadoEmBefore(
+                        StatusPedido.AGUARDANDO_PAGAMENTO, limite);
+
+        for (Pedido pedido : expirados) {
+            restaurarEstoque(pedido);
+            pedido.setStatus(StatusPedido.CANCELADO);
+            pedidoRepository.save(pedido);
+            publicarNotificacao(pedido);
+        }
+
+        return expirados.size();
     }
 
     // EXCLUSÃO
@@ -273,10 +323,16 @@ public class PedidoService extends BaseService<Pedido> {
     // CONVERTER ITEM PARA RESPONSE DTO
     private ItemPedidoResponseDTO converterParaItemResponseDTO(ItemPedido item) {
 
+        ProdutoVariacao variacao = item.getVariacao();
+
         return new ItemPedidoResponseDTO(
                 item.getId(),
-                item.getProduto().getId(),
-                item.getProduto().getNome(),
+                variacao.getProduto().getId(),
+                variacao.getProduto().getNome(),
+                variacao.getId(),
+                variacao.getSku(),
+                variacao.getCor(),
+                variacao.getTamanho(),
                 item.getQuantidade(),
                 item.getPrecoUnitario(),
                 item.getSubtotal()
@@ -305,14 +361,14 @@ public class PedidoService extends BaseService<Pedido> {
                         "Endereço não encontrado com o ID: " + enderecoId));
     }
 
-    // BUSCAR PRODUTO
-    private Produto buscarProduto(Long produtoId) {
+    // BUSCAR VARIAÇÃO
+    private ProdutoVariacao buscarVariacao(Long variacaoId) {
 
-        Validator.validarId(produtoId);
+        Validator.validarId(variacaoId);
 
-        return produtoRepository.findById(produtoId)
+        return produtoVariacaoRepository.findById(variacaoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Produto não encontrado com o ID: " + produtoId));
+                        "Variação não encontrada com o ID: " + variacaoId));
     }
 
     // BUSCAR PEDIDO DO USUÁRIO
@@ -336,35 +392,50 @@ public class PedidoService extends BaseService<Pedido> {
     private BigDecimal adicionarItens(Pedido pedido, List<ItemPedidoRequestDTO> itensDTO) {
 
         BigDecimal subtotal = BigDecimal.ZERO;
-        Set<Long> produtosIds = new HashSet<>();
+        Set<Long> variacoesIds = new HashSet<>();
 
         for (ItemPedidoRequestDTO itemDTO : itensDTO) {
 
-            ItemPedidoValidator.validarProdutoDuplicado(produtosIds, itemDTO.getProdutoId());
+            ItemPedidoValidator.validarProdutoDuplicado(
+                    variacoesIds, itemDTO.getVariacaoId());
             ItemPedidoValidator.validarQuantidade(itemDTO.getQuantidade());
 
-            Produto produto = buscarProduto(itemDTO.getProdutoId());
+            ProdutoVariacao variacao = buscarVariacao(itemDTO.getVariacaoId());
 
-            ItemPedidoValidator.validarProduto(produto);
-            ItemPedidoValidator.validarEstoque(produto, itemDTO.getQuantidade());
+            ItemPedidoValidator.validarVariacao(variacao);
+            ItemPedidoValidator.validarEstoque(variacao, itemDTO.getQuantidade());
 
             ItemPedido item = new ItemPedido();
 
             item.setPedido(pedido);
-            item.setProduto(produto);
+            item.setVariacao(variacao);
             item.setQuantidade(itemDTO.getQuantidade());
-            item.setPrecoUnitario(produto.getPreco());
+            item.setPrecoUnitario(variacao.getProduto().getPreco());
 
             pedido.getItens().add(item);
 
             subtotal = subtotal.add(item.getSubtotal());
 
-            produto.setEstoque(produto.getEstoque() - itemDTO.getQuantidade());
+            variacao.setEstoque(variacao.getEstoque() - itemDTO.getQuantidade());
 
-            produtoRepository.save(produto);
+            produtoVariacaoRepository.save(variacao);
         }
 
         return subtotal;
+    }
+
+    // PUBLICAR NOTIFICAÇÃO DE STATUS (RF-07)
+    private void publicarNotificacao(Pedido pedido) {
+
+        if (pedido.getUsuario() == null || pedido.getUsuario().getEmail() == null) {
+            return;
+        }
+
+        eventPublisher.publishEvent(new PedidoStatusAlteradoEvent(
+                pedido.getId(),
+                pedido.getUsuario().getEmail(),
+                pedido.getUsuario().getNome(),
+                pedido.getStatus()));
     }
 
     // RESTAURAR ESTOQUE DE PEDIDO CANCELADO
@@ -372,11 +443,11 @@ public class PedidoService extends BaseService<Pedido> {
 
         for (ItemPedido item : pedido.getItens()) {
 
-            Produto produto = item.getProduto();
+            ProdutoVariacao variacao = item.getVariacao();
 
-            produto.setEstoque(produto.getEstoque() + item.getQuantidade());
+            variacao.setEstoque(variacao.getEstoque() + item.getQuantidade());
 
-            produtoRepository.save(produto);
+            produtoVariacaoRepository.save(variacao);
         }
     }
 }

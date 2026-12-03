@@ -4,12 +4,16 @@ import br.com.marea.api.dto.produtoDTOS.ProdutoDetalhadoResponseDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoRequestDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoResponseDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoUpdateDTO;
+import br.com.marea.api.dto.produtoDTOS.ProdutoVariacaoRequestDTO;
+import br.com.marea.api.dto.produtoDTOS.ProdutoVariacaoResponseDTO;
 import br.com.marea.api.exception.RecursoNaoEncontradoException;
 import br.com.marea.api.model.Categoria;
 import br.com.marea.api.model.Produto;
+import br.com.marea.api.model.ProdutoVariacao;
 import br.com.marea.api.repository.CategoriaRepository;
 import br.com.marea.api.repository.ItemPedidoRepository;
 import br.com.marea.api.repository.ProdutoRepository;
+import br.com.marea.api.repository.ProdutoVariacaoRepository;
 import br.com.marea.api.util.validator.ProdutoValidator;
 import br.com.marea.api.util.validator.Validator;
 import org.springframework.stereotype.Service;
@@ -17,7 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @Transactional
@@ -26,17 +32,20 @@ public class ProdutoService extends BaseService<Produto> {
     private final ProdutoRepository produtoRepository;
     private final CategoriaRepository categoriaRepository;
     private final ItemPedidoRepository itemPedidoRepository;
+    private final ProdutoVariacaoRepository produtoVariacaoRepository;
 
     public ProdutoService(
             ProdutoRepository produtoRepository,
             CategoriaRepository categoriaRepository,
-            ItemPedidoRepository itemPedidoRepository
+            ItemPedidoRepository itemPedidoRepository,
+            ProdutoVariacaoRepository produtoVariacaoRepository
     ) {
         super(produtoRepository);
 
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
         this.itemPedidoRepository = itemPedidoRepository;
+        this.produtoVariacaoRepository = produtoVariacaoRepository;
     }
 
     // CADASTRO
@@ -55,7 +64,6 @@ public class ProdutoService extends BaseService<Produto> {
 
         ProdutoValidator.validarCategoria(categoria);
         ProdutoValidator.validarPreco(dto.getPreco());
-        ProdutoValidator.validarEstoque(dto.getEstoque());
         ProdutoValidator.validarSlugCadastrado(slugNormalizado, produtoRepository);
 
         Produto produto = criarProduto(dto, categoria, nomeNormalizado, slugNormalizado);
@@ -128,6 +136,41 @@ public class ProdutoService extends BaseService<Produto> {
     @Transactional(readOnly = true)
     public ProdutoDetalhadoResponseDTO buscarDetalhadoPorSlug(String slug) {
         return converterParaDetalhadaResponseDTO(buscarPorSlug(slug));
+    }
+
+    // BUSCAR DETALHADA POR ID PARA O CATÁLOGO PÚBLICO
+    @Transactional(readOnly = true)
+    public ProdutoDetalhadoResponseDTO buscarDetalhadoPublicoPorId(Long id) {
+
+        Produto produto = buscarPorId(id, "Produto");
+
+        validarVisivelPublicamente(
+                produto, "Produto não encontrado com o ID: " + id);
+
+        return converterParaDetalhadaResponseDTO(produto);
+    }
+
+    // BUSCAR DETALHADA POR SLUG PARA O CATÁLOGO PÚBLICO
+    @Transactional(readOnly = true)
+    public ProdutoDetalhadoResponseDTO buscarDetalhadoPublicoPorSlug(String slug) {
+
+        Produto produto = buscarPorSlug(slug);
+
+        validarVisivelPublicamente(
+                produto, "Produto não encontrado com o slug: " + slug);
+
+        return converterParaDetalhadaResponseDTO(produto);
+    }
+
+    // LISTAR PRODUTOS VISÍVEIS NO CATÁLOGO PÚBLICO
+    @Transactional(readOnly = true)
+    public List<ProdutoDetalhadoResponseDTO> listarPublicosDetalhados() {
+
+        return produtoRepository.findAll()
+                .stream()
+                .filter(this::visivelPublicamente)
+                .map(this::converterParaDetalhadaResponseDTO)
+                .toList();
     }
 
     // LISTAR TODOS DETALHADAMENTE
@@ -232,10 +275,13 @@ public class ProdutoService extends BaseService<Produto> {
 
         ProdutoValidator.validarCategoria(categoria);
         ProdutoValidator.validarPreco(dto.getPreco());
-        ProdutoValidator.validarEstoque(dto.getEstoque());
         ProdutoValidator.validarSlugDisponivel(slugNormalizado, produto, produtoRepository);
 
         modificarProduto(produto, dto, categoria, nomeNormalizado, slugNormalizado);
+
+        if (produto.isPublicado()) {
+            ProdutoValidator.validarPublicacao(produto);
+        }
 
         produtoRepository.save(produto);
 
@@ -274,6 +320,24 @@ public class ProdutoService extends BaseService<Produto> {
         return converterParaResponseDTO(produto);
     }
 
+    // PUBLICAR PRODUTO
+    public ProdutoResponseDTO publicar(Long id) {
+
+        Produto produto = buscarPorId(id, "Produto");
+
+        if (produto.isPublicado()) {
+            throw new IllegalArgumentException("Este produto já está publicado");
+        }
+
+        ProdutoValidator.validarPublicacao(produto);
+
+        produto.setPublicado(true);
+
+        produtoRepository.save(produto);
+
+        return converterParaResponseDTO(produto);
+    }
+
     // EXCLUSÃO
 
     // EXCLUIR PRODUTO DEFINITIVAMENTE
@@ -282,7 +346,7 @@ public class ProdutoService extends BaseService<Produto> {
         Produto produto = buscarPorId(id, "Produto");
 
         ProdutoValidator.validarProdutoSemItens(
-                itemPedidoRepository.existsByProdutoId(id));
+                itemPedidoRepository.existsByVariacaoProdutoId(id));
 
         produtoRepository.delete(produto);
     }
@@ -299,9 +363,12 @@ public class ProdutoService extends BaseService<Produto> {
                 produto.getSlug(),
                 produto.getDescricao(),
                 produto.getPreco(),
-                produto.getEstoque(),
+                produto.getEstoqueTotal(),
                 produto.getImagemUrl(),
-                produto.isAtivo()
+                produto.getGuiaMedidas(),
+                produto.isAtivo(),
+                produto.isPublicado(),
+                converterVariacoes(produto)
         );
     }
 
@@ -316,12 +383,29 @@ public class ProdutoService extends BaseService<Produto> {
                 produto.getSlug(),
                 produto.getDescricao(),
                 produto.getPreco(),
-                produto.getEstoque(),
+                produto.getEstoqueTotal(),
                 produto.getImagemUrl(),
+                produto.getGuiaMedidas(),
                 produto.isAtivo(),
+                produto.isPublicado(),
+                converterVariacoes(produto),
                 produto.getCriadoEm(),
                 produto.getAtualizadoEm()
         );
+    }
+
+    // CONVERTER VARIAÇÕES
+    private List<ProdutoVariacaoResponseDTO> converterVariacoes(Produto produto) {
+
+        return produto.getVariacoes().stream()
+                .map(variacao -> new ProdutoVariacaoResponseDTO(
+                        variacao.getId(),
+                        variacao.getCor(),
+                        variacao.getTamanho(),
+                        variacao.getSku(),
+                        variacao.getEstoque(),
+                        variacao.isAtivo()))
+                .toList();
     }
 
     // MÉTODOS AUXILIARES
@@ -347,9 +431,12 @@ public class ProdutoService extends BaseService<Produto> {
         produto.setSlug(slug);
         produto.setDescricao(normalizarOpcional(dto.getDescricao()));
         produto.setPreco(dto.getPreco());
-        produto.setEstoque(dto.getEstoque());
         produto.setImagemUrl(normalizarOpcional(dto.getImagemUrl()));
+        produto.setGuiaMedidas(normalizarOpcional(dto.getGuiaMedidas()));
         produto.setAtivo(true);
+        produto.setPublicado(false);
+
+        adicionarVariacoes(produto, dto.getVariacoes());
 
         return produto;
     }
@@ -363,8 +450,128 @@ public class ProdutoService extends BaseService<Produto> {
         produto.setSlug(slug);
         produto.setDescricao(normalizarOpcional(dto.getDescricao()));
         produto.setPreco(dto.getPreco());
-        produto.setEstoque(dto.getEstoque());
         produto.setImagemUrl(normalizarOpcional(dto.getImagemUrl()));
+        produto.setGuiaMedidas(normalizarOpcional(dto.getGuiaMedidas()));
+
+        sincronizarVariacoes(produto, dto.getVariacoes());
+    }
+
+    // ADICIONAR VARIAÇÕES NO CADASTRO
+    private void adicionarVariacoes(
+            Produto produto, List<ProdutoVariacaoRequestDTO> variacoesDTO) {
+
+        if (variacoesDTO == null || variacoesDTO.isEmpty()) {
+            return;
+        }
+
+        Set<String> skusInformados = new HashSet<>();
+
+        for (ProdutoVariacaoRequestDTO dto : variacoesDTO) {
+            Validator.validarEntidade(dto, "Variação do produto");
+
+            String sku = dto.getSku().trim();
+
+            if (!skusInformados.add(sku)) {
+                throw new IllegalArgumentException(
+                        "O SKU " + sku + " está repetido no cadastro");
+            }
+
+            ProdutoValidator.validarSkuCadastrado(
+                    sku, null, produtoVariacaoRepository);
+            validarEstoqueVariacao(dto.getEstoque());
+
+            ProdutoVariacao variacao = new ProdutoVariacao();
+
+            variacao.setProduto(produto);
+            variacao.setCor(dto.getCor().trim());
+            variacao.setTamanho(dto.getTamanho().trim());
+            variacao.setSku(sku);
+            variacao.setEstoque(dto.getEstoque());
+            variacao.setAtivo(true);
+
+            produto.getVariacoes().add(variacao);
+        }
+    }
+
+    // SINCRONIZAR VARIAÇÕES NA ATUALIZAÇÃO
+    private void sincronizarVariacoes(
+            Produto produto, List<ProdutoVariacaoRequestDTO> variacoesDTO) {
+
+        if (variacoesDTO == null) {
+            return;
+        }
+
+        Set<String> skusInformados = new HashSet<>();
+        Set<ProdutoVariacao> variacoesMantidas = new HashSet<>();
+
+        for (ProdutoVariacaoRequestDTO dto : variacoesDTO) {
+            Validator.validarEntidade(dto, "Variação do produto");
+
+            String sku = dto.getSku().trim();
+
+            if (!skusInformados.add(sku)) {
+                throw new IllegalArgumentException(
+                        "O SKU " + sku + " está repetido no cadastro");
+            }
+
+            ProdutoVariacao variacao;
+            boolean nova = dto.getId() == null;
+
+            if (nova) {
+                variacao = new ProdutoVariacao();
+                variacao.setProduto(produto);
+            } else {
+                variacao = produto.getVariacoes().stream()
+                        .filter(v -> dto.getId().equals(v.getId()))
+                        .findFirst()
+                        .orElseThrow(() -> new RecursoNaoEncontradoException(
+                                "Variação não encontrada com o ID: " + dto.getId()));
+            }
+
+            ProdutoValidator.validarSkuCadastrado(
+                    sku, variacao.getId(), produtoVariacaoRepository);
+            validarEstoqueVariacao(dto.getEstoque());
+
+            variacao.setCor(dto.getCor().trim());
+            variacao.setTamanho(dto.getTamanho().trim());
+            variacao.setSku(sku);
+            variacao.setEstoque(dto.getEstoque());
+            variacao.setAtivo(true);
+
+            if (nova) {
+                produto.getVariacoes().add(variacao);
+            }
+
+            variacoesMantidas.add(variacao);
+        }
+
+        for (ProdutoVariacao variacao : produto.getVariacoes()) {
+            if (!variacoesMantidas.contains(variacao)) {
+                variacao.setAtivo(false);
+            }
+        }
+    }
+
+    private void validarEstoqueVariacao(Integer estoque) {
+
+        if (estoque == null || estoque < 0) {
+            throw new IllegalArgumentException(
+                    "O estoque da variação não pode ser negativo");
+        }
+    }
+
+    // VALIDAR VISIBILIDADE PÚBLICA
+    private boolean visivelPublicamente(Produto produto) {
+        return produto.isAtivo()
+                && produto.isPublicado()
+                && produto.getCategoria().isAtivo();
+    }
+
+    private void validarVisivelPublicamente(Produto produto, String mensagem) {
+
+        if (!visivelPublicamente(produto)) {
+            throw new RecursoNaoEncontradoException(mensagem);
+        }
     }
 
     // VALIDAR FAIXA DE PREÇO

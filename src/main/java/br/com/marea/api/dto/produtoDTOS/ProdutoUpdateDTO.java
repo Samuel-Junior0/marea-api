@@ -1,11 +1,13 @@
 package br.com.marea.api.dto.produtoDTOS;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Getter
 @Setter
@@ -31,10 +33,12 @@ public class ProdutoUpdateDTO {
     @Digits(integer = 10, fraction = 2, message = "O preço deve ter no máximo 10 dígitos inteiros e 2 decimais")
     private BigDecimal preco;
 
-    @NotNull(message = "O estoque é obrigatório")
-    @Min(value = 0, message = "O estoque não pode ser negativo")
-    private Integer estoque;
-
     @Size(max = 500, message = "A URL da imagem deve ter no máximo 500 caracteres")
     private String imagemUrl;
+
+    @Size(max = 5000, message = "O guia de medidas deve ter no máximo 5000 caracteres")
+    private String guiaMedidas;
+
+    @Valid
+    private List<ProdutoVariacaoRequestDTO> variacoes;
 }

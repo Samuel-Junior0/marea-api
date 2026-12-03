@@ -47,8 +47,32 @@ public class PedidoValidator {
 
         for (ItemPedidoRequestDTO item : itens) {
             Validator.validarEntidade(item, "Item do pedido");
-            Validator.validarId(item.getProdutoId());
+            Validator.validarId(item.getVariacaoId());
             ItemPedidoValidator.validarQuantidade(item.getQuantidade());
+        }
+    }
+
+    // VALIDAR PEDIDO MÍNIMO
+    public static void validarPedidoMinimo(
+            int totalItens,
+            BigDecimal subtotal,
+            int minimoItens,
+            BigDecimal minimoValor) {
+
+        Validator.validarEntidade(subtotal, "Subtotal do pedido");
+
+        boolean quantidadeSuficiente = minimoItens <= 0 || totalItens >= minimoItens;
+
+        boolean valorSuficiente = minimoValor == null
+                || minimoValor.signum() <= 0
+                || subtotal.compareTo(minimoValor) >= 0;
+
+        if (!quantidadeSuficiente && !valorSuficiente) {
+            throw new IllegalArgumentException(
+                    "O pedido mínimo é de " + minimoItens + " peças ou R$ "
+                            + minimoValor.toPlainString()
+                            + ". Itens: " + totalItens
+                            + ", subtotal: R$ " + subtotal.toPlainString());
         }
     }
 

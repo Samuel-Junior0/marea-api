@@ -23,8 +23,8 @@ public class ItemPedido {
     private Pedido pedido;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "produto_id", nullable = false)
-    private Produto produto;
+    @JoinColumn(name = "variacao_id", nullable = false)
+    private ProdutoVariacao variacao;
 
     @Column(nullable = false)
     private int quantidade;

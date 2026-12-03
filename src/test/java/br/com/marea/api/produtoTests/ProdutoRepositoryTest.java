@@ -43,7 +43,6 @@ class ProdutoRepositoryTest {
         produto.setSlug("notebook");
         produto.setDescricao("Notebook de teste");
         produto.setPreco(new BigDecimal("3500.00"));
-        produto.setEstoque(10);
         produto.setImagemUrl("https://exemplo.com/notebook.png");
         produto.setAtivo(true);
 

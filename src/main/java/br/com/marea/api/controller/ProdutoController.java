@@ -19,6 +19,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -141,7 +143,9 @@ public class ProdutoController {
 
         List<ProdutoDetalhadoResponseDTO> base;
 
-        if (porCriacao) {
+        if (!isAdmin()) {
+            base = produtoService.listarPublicosDetalhados();
+        } else if (porCriacao) {
             base = produtoService.filtrarDetalhadosPorCriacao(criadoDe, criadoAte);
         } else if (porAtualizacao) {
             base = produtoService.filtrarDetalhadosPorAtualizacao(atualizadoDe, atualizadoAte);
@@ -191,7 +195,10 @@ public class ProdutoController {
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
     public ProdutoDetalhadoResponseDTO buscar(@PathVariable Long id) {
-        return produtoService.buscarDetalhadoPorId(id);
+
+        return isAdmin()
+                ? produtoService.buscarDetalhadoPorId(id)
+                : produtoService.buscarDetalhadoPublicoPorId(id);
     }
 
     @GetMapping("/slug/{slug}")
@@ -208,7 +215,10 @@ public class ProdutoController {
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
     public ProdutoDetalhadoResponseDTO buscarPorSlug(@PathVariable String slug) {
-        return produtoService.buscarDetalhadoPorSlug(slug);
+
+        return isAdmin()
+                ? produtoService.buscarDetalhadoPorSlug(slug)
+                : produtoService.buscarDetalhadoPublicoPorSlug(slug);
     }
 
     // ATUALIZAÇÃO
@@ -286,6 +296,33 @@ public class ProdutoController {
         return produtoService.desativar(id);
     }
 
+    @PatchMapping("/{id}/publicar")
+    @PreAuthorize("hasRole('ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Publicar produto",
+            description = """
+                    Publica o produto na vitrine. Exige descrição, imagem,
+                    guia de medidas e ao menos uma variação ativa.
+                    """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Produto publicado",
+                    content = @Content(schema = @Schema(implementation = ProdutoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Cadastro incompleto ou produto já publicado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Produto não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public ProdutoResponseDTO publicar(@PathVariable Long id) {
+        return produtoService.publicar(id);
+    }
+
     // EXCLUSÃO
 
     @DeleteMapping("/{id}")
@@ -311,6 +348,18 @@ public class ProdutoController {
     }
 
     // MÉTODOS AUXILIARES
+
+    private boolean isAdmin() {
+
+        Authentication autenticacao =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        return autenticacao != null
+                && autenticacao.isAuthenticated()
+                && autenticacao.getAuthorities().stream()
+                        .anyMatch(autoridade ->
+                                "ROLE_ADMIN".equals(autoridade.getAuthority()));
+    }
 
     private void validarFaixaDePreco(BigDecimal precoMinimo, BigDecimal precoMaximo) {
 

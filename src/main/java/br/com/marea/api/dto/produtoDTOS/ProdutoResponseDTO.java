@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Getter
 @AllArgsConstructor
@@ -16,5 +17,8 @@ public class ProdutoResponseDTO {
     private BigDecimal preco;
     private int estoque;
     private String imagemUrl;
+    private String guiaMedidas;
     private boolean ativo;
+    private boolean publicado;
+    private List<ProdutoVariacaoResponseDTO> variacoes;
 }
