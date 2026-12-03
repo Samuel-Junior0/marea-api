@@ -4,7 +4,7 @@ API REST do e-commerce **Marea**, responsável por usuários, endereços, catego
 
 O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT stateless, **Spring Data JPA**, **Flyway** e **PostgreSQL**. A documentação interativa é gerada com **OpenAPI/Swagger UI**.
 
-> Status: em desenvolvimento. A suíte atual tem **161 testes automatizados**, todos passando com `./mvnw test`.
+> Status: em desenvolvimento. A suíte atual tem **162 testes automatizados**, todos passando com `./mvnw test`.
 
 ---
 
@@ -239,7 +239,7 @@ Cobertura atual:
 - testes de regressão de categorias (busca `IgnoreCase` e cadastro sem descrição);
 - testes de variações, publicação, catálogo público, pedido mínimo, expiração de pedidos e notificação.
 
-Resultado esperado: **161 testes, 0 falhas**.
+Resultado esperado: **162 testes, 0 falhas**.
 
 ---
 
@@ -653,7 +653,7 @@ marea-api/
 - **CORS com credenciais.** `allowCredentials=true`; mantenha `CORS_ALLOWED_ORIGINS` restrito às origens reais.
 - **Primeiro ADMIN via bootstrap.** Sem `ADMIN_EMAIL`/`ADMIN_PASSWORD`, um banco novo fica sem ADMIN, e não há rota pública para criar o primeiro administrador.
 - **Testes com H2.** A suíte não valida o comportamento específico do PostgreSQL; migrations e queries são validadas no ambiente real.
-- **Notificação por e-mail é opcional.** Sem SMTP configurado (`NOTIFICACAO_EMAIL_HABILITADA=false`), a mudança de status apenas gera log. O envio ocorre após o commit, com até 3 tentativas, e uma falha não desfaz o pedido.
+- **Notificação por e-mail é opcional.** Sem SMTP configurado (`NOTIFICACAO_EMAIL_HABILITADA=false`), a mudança de status apenas gera log. O envio ocorre após o commit, com até 3 tentativas, e uma falha não desfaz o pedido. O health check não depende do SMTP (`management.health.mail.enabled=false`), pois o e-mail é best-effort.
 - **Expiração de pedidos.** O job roda a cada 15 minutos; o prazo e o intervalo são configuráveis em `app.pedido.expiracao-horas` e `app.pedido.expiracao-intervalo-ms`.
 - **Migrations em PostgreSQL.** A V4 foi escrita para PostgreSQL e deve ser validada em um banco real antes do deploy; os testes usam H2 com `ddl-auto=create-drop`.
 
