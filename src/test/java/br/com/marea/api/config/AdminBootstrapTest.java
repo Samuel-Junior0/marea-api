@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -40,39 +41,63 @@ class AdminBootstrapTest {
     }
 
     @Test
-    void naoDeveCriarQuandoJaExisteAdmin() {
-        when(usuarioRepository.findByTipoPerfil(TipoPerfil.ADMIN))
+    void naoDeveCriarQuandoJaExisteAdminAtivo() {
+        when(usuarioRepository.findByTipoPerfilAndAtivo(TipoPerfil.ADMIN, true))
                 .thenReturn(List.of(new Usuario()));
 
         new AdminBootstrap(usuarioRepository, passwordEncoder,
-                "admin@marea.com.br", "Senha12345").run(argumentos);
+                "admin@marea.com.br", "SenhaForte123!").run(argumentos);
 
         verify(usuarioRepository, never()).save(any());
     }
 
     @Test
     void naoDeveCriarQuandoEmailJaPertenceAOutroUsuario() {
-        when(usuarioRepository.findByTipoPerfil(TipoPerfil.ADMIN))
+        when(usuarioRepository.findByTipoPerfilAndAtivo(TipoPerfil.ADMIN, true))
                 .thenReturn(List.of());
         when(usuarioRepository.existsByEmail("admin@marea.com.br"))
                 .thenReturn(true);
 
         new AdminBootstrap(usuarioRepository, passwordEncoder,
-                " Admin@Marea.com.br ", "Senha12345").run(argumentos);
+                " Admin@Marea.com.br ", "SenhaForte123!").run(argumentos);
 
         verify(usuarioRepository, never()).save(any());
     }
 
     @Test
-    void deveCriarPrimeiroAdminComEmailNormalizado() {
-        when(usuarioRepository.findByTipoPerfil(TipoPerfil.ADMIN))
+    void deveRejeitarSenhaFraca() {
+        IllegalStateException erro = assertThrows(IllegalStateException.class,
+                () -> new AdminBootstrap(usuarioRepository, passwordEncoder,
+                        "admin@marea.com.br", "Senha12345").run(argumentos));
+
+        assertTrue(erro.getMessage().contains("ADMIN_PASSWORD fraca"));
+        verifyNoInteractions(usuarioRepository);
+    }
+
+    @Test
+    void deveCriarAdminQuandoTodosOsAdminsEstaoInativos() {
+        when(usuarioRepository.findByTipoPerfilAndAtivo(TipoPerfil.ADMIN, true))
                 .thenReturn(List.of());
         when(usuarioRepository.existsByEmail("admin@marea.com.br"))
                 .thenReturn(false);
-        when(passwordEncoder.encode("Senha12345")).thenReturn("hash");
+        when(passwordEncoder.encode("SenhaForte123!")).thenReturn("hash");
 
         new AdminBootstrap(usuarioRepository, passwordEncoder,
-                " Admin@Marea.com.br ", "Senha12345").run(argumentos);
+                "admin@marea.com.br", "SenhaForte123!").run(argumentos);
+
+        verify(usuarioRepository).save(any(Usuario.class));
+    }
+
+    @Test
+    void deveCriarPrimeiroAdminComEmailNormalizado() {
+        when(usuarioRepository.findByTipoPerfilAndAtivo(TipoPerfil.ADMIN, true))
+                .thenReturn(List.of());
+        when(usuarioRepository.existsByEmail("admin@marea.com.br"))
+                .thenReturn(false);
+        when(passwordEncoder.encode("SenhaForte123!")).thenReturn("hash");
+
+        new AdminBootstrap(usuarioRepository, passwordEncoder,
+                " Admin@Marea.com.br ", "SenhaForte123!").run(argumentos);
 
         ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
         verify(usuarioRepository).save(captor.capture());

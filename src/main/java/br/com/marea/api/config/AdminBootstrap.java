@@ -19,6 +19,11 @@ import java.util.Locale;
  * Cria o primeiro ADMIN em bancos novos, a partir de ADMIN_EMAIL/ADMIN_PASSWORD.
  *
  * <p>Não executa no profile de testes.</p>
+ *
+ * <p>A senha precisa ter pelo menos 12 caracteres, com maiúscula, minúscula,
+ * número e caractere especial. A verificação considera apenas admins ativos:
+ * se todos estiverem desativados, um novo ADMIN pode ser criado com outro
+ * e-mail para recuperar o acesso.</p>
  */
 @Component
 @Profile("!test")
@@ -26,6 +31,8 @@ public class AdminBootstrap implements ApplicationRunner {
 
     private static final Logger log =
             LoggerFactory.getLogger(AdminBootstrap.class);
+
+    private static final int SENHA_MINIMA = 12;
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
@@ -52,14 +59,21 @@ public class AdminBootstrap implements ApplicationRunner {
             return;
         }
 
-        if (!usuarioRepository.findByTipoPerfil(TipoPerfil.ADMIN).isEmpty()) {
+        validarSenhaAdmin(adminPassword);
+
+        // Só admins ativos impedem o bootstrap: se todos foram desativados,
+        // outro ADMIN pode ser criado para recuperar o acesso.
+        if (!usuarioRepository
+                .findByTipoPerfilAndAtivo(TipoPerfil.ADMIN, true).isEmpty()) {
             return;
         }
 
         String emailNormalizado = adminEmail.trim().toLowerCase(Locale.ROOT);
 
         if (usuarioRepository.existsByEmail(emailNormalizado)) {
-            log.warn("ADMIN_EMAIL já pertence a um usuário não-ADMIN; bootstrap ignorado");
+            log.warn("ADMIN_EMAIL já pertence a um usuário existente "
+                    + "(possivelmente um ADMIN inativo); reative-o ou use outro "
+                    + "ADMIN_EMAIL. Bootstrap ignorado");
             return;
         }
 
@@ -73,5 +87,24 @@ public class AdminBootstrap implements ApplicationRunner {
         usuarioRepository.save(admin);
 
         log.info("Primeiro ADMIN criado a partir de ADMIN_EMAIL");
+    }
+
+    private void validarSenhaAdmin(String senha) {
+
+        boolean tamanhoOk = senha.length() >= SENHA_MINIMA;
+        boolean temMaiuscula = senha.chars().anyMatch(Character::isUpperCase);
+        boolean temMinuscula = senha.chars().anyMatch(Character::isLowerCase);
+        boolean temNumero = senha.chars().anyMatch(Character::isDigit);
+        boolean temEspecial = senha.chars().anyMatch(
+                caractere -> !Character.isLetterOrDigit(caractere));
+
+        if (tamanhoOk && temMaiuscula && temMinuscula && temNumero && temEspecial) {
+            return;
+        }
+
+        throw new IllegalStateException(
+                "ADMIN_PASSWORD fraca: use pelo menos " + SENHA_MINIMA
+                        + " caracteres, com maiúscula, minúscula, número e "
+                        + "caractere especial");
     }
 }

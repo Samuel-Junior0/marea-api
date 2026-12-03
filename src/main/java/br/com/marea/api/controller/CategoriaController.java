@@ -20,6 +20,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -134,6 +136,7 @@ public class CategoriaController {
                 page, size, sort, Paginacao.CAMPOS_CATEGORIA, "nome,asc");
 
         return PaginaResponseDTO.de(categoriaService.listarDetalhadas(
+                !isAdmin(),
                 nomeFiltro,
                 ativo,
                 criadoDe,
@@ -157,7 +160,10 @@ public class CategoriaController {
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
     public CategoriaDetalhadaResponseDTO buscar(@PathVariable Long id) {
-        return categoriaService.buscarDetalhadaPorId(id);
+
+        return isAdmin()
+                ? categoriaService.buscarDetalhadaPorId(id)
+                : categoriaService.buscarDetalhadaPublicaPorId(id);
     }
 
     @GetMapping("/slug/{slug}")
@@ -174,7 +180,10 @@ public class CategoriaController {
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
     public CategoriaDetalhadaResponseDTO buscarPorSlug(@PathVariable String slug) {
-        return categoriaService.buscarDetalhadaPorSlug(slug);
+
+        return isAdmin()
+                ? categoriaService.buscarDetalhadaPorSlug(slug)
+                : categoriaService.buscarDetalhadaPublicaPorSlug(slug);
     }
 
     // ATUALIZAÇÃO
@@ -274,5 +283,19 @@ public class CategoriaController {
     })
     public void excluir(@PathVariable Long id) {
         categoriaService.excluir(id);
+    }
+
+    // MÉTODOS AUXILIARES
+
+    private boolean isAdmin() {
+
+        Authentication autenticacao =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        return autenticacao != null
+                && autenticacao.isAuthenticated()
+                && autenticacao.getAuthorities().stream()
+                        .anyMatch(autoridade ->
+                                "ROLE_ADMIN".equals(autoridade.getAuthority()));
     }
 }

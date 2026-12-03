@@ -58,8 +58,14 @@ public class EnderecoService extends BaseService<Endereco> {
 
         Endereco endereco = criarEndereco(dto, usuario);
 
+        boolean jaExistePrincipalAtivo = existePrincipalAtivo(usuarioId);
+
         if (endereco.isPrincipal()) {
             removerPrincipalAnterior(usuarioId, null);
+        } else if (!jaExistePrincipalAtivo) {
+            // O primeiro endereço ativo vira principal automaticamente.
+            removerPrincipalAnterior(usuarioId, null);
+            endereco.setPrincipal(true);
         }
 
         return converterParaResponse(enderecoRepository.save(endereco));
@@ -286,11 +292,23 @@ public class EnderecoService extends BaseService<Endereco> {
         EnderecoValidator.validarEnderecoSemPedidos(
                 pedidoRepository.existsByEnderecoId(enderecoId), "alterado");
 
+        boolean eraPrincipal = endereco.isPrincipal();
+
         if (Boolean.TRUE.equals(dto.getPrincipal())) {
             removerPrincipalAnterior(usuarioId, enderecoId);
         }
 
         modificarEndereco(endereco, dto);
+
+        // Desmarcar o principal só é permitido se outro endereço ativo
+        // assumir; caso contrário, o endereço continua principal.
+        if (Boolean.FALSE.equals(dto.getPrincipal()) && eraPrincipal) {
+            endereco.setPrincipal(false);
+
+            if (!promoverOutroPrincipal(usuarioId, enderecoId)) {
+                endereco.setPrincipal(true);
+            }
+        }
 
         return converterParaResponse(enderecoRepository.save(endereco));
     }
@@ -331,10 +349,19 @@ public class EnderecoService extends BaseService<Endereco> {
             throw new IllegalArgumentException("Este endereço já está desativado");
         }
 
+        boolean eraPrincipal = endereco.isPrincipal();
+
         endereco.setAtivo(false);
         endereco.setPrincipal(false);
 
-        return converterParaResponse(enderecoRepository.save(endereco));
+        EnderecoResponseDTO resposta = converterParaResponse(
+                enderecoRepository.saveAndFlush(endereco));
+
+        if (eraPrincipal) {
+            promoverOutroPrincipal(usuarioId, enderecoId);
+        }
+
+        return resposta;
     }
 
     // ATIVAR
@@ -351,6 +378,11 @@ public class EnderecoService extends BaseService<Endereco> {
 
         endereco.setAtivo(true);
 
+        if (!existePrincipalAtivo(usuarioId)) {
+            removerPrincipalAnterior(usuarioId, enderecoId);
+            endereco.setPrincipal(true);
+        }
+
         return converterParaResponse(enderecoRepository.save(endereco));
     }
 
@@ -362,7 +394,14 @@ public class EnderecoService extends BaseService<Endereco> {
         EnderecoValidator.validarEnderecoSemPedidos(
                 pedidoRepository.existsByEnderecoId(enderecoId), "excluído");
 
+        boolean eraPrincipal = endereco.isPrincipal();
+
         enderecoRepository.delete(endereco);
+        enderecoRepository.flush();
+
+        if (eraPrincipal) {
+            promoverOutroPrincipal(usuarioId, enderecoId);
+        }
     }
 
     // CONVERSORES
@@ -456,6 +495,37 @@ public class EnderecoService extends BaseService<Endereco> {
         endereco.setPrincipal(dto.getPrincipal());
     }
 
+    private boolean existePrincipalAtivo(Long usuarioId) {
+        return enderecoRepository.findByUsuarioIdAndAtivo(usuarioId, true)
+                .stream()
+                .anyMatch(Endereco::isPrincipal);
+    }
+
+    private boolean promoverOutroPrincipal(Long usuarioId, Long enderecoIgnoradoId) {
+
+        if (existePrincipalAtivo(usuarioId)) {
+            return true;
+        }
+
+        var candidato = enderecoRepository
+                .findByUsuarioIdAndAtivo(usuarioId, true)
+                .stream()
+                .filter(endereco -> !endereco.getId().equals(enderecoIgnoradoId))
+                .findFirst();
+
+        if (candidato.isEmpty()) {
+            return false;
+        }
+
+        removerPrincipalAnterior(usuarioId, enderecoIgnoradoId);
+
+        Endereco endereco = candidato.get();
+        endereco.setPrincipal(true);
+        enderecoRepository.save(endereco);
+
+        return true;
+    }
+
     private void removerPrincipalAnterior(Long usuarioId, Long enderecoAtualId
     ) {
         enderecoRepository.findByUsuarioIdAndPrincipalTrue(usuarioId)
@@ -470,13 +540,5 @@ public class EnderecoService extends BaseService<Endereco> {
                         enderecoRepository.saveAndFlush(enderecoPrincipal);
                     }
                 });
-    }
-
-    private String normalizarOpcional(String valor) {
-        if (valor == null || valor.isBlank()) {
-            return null;
-        }
-
-        return valor.trim();
     }
 }

@@ -474,9 +474,38 @@ class SecurityIntegrationTest {
                 .andExpect(header().string(
                         HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN,
                         "http://localhost:5173"))
+                .andExpect(header().doesNotExist(
+                        HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS));
+    }
+
+    @Test
+    void respostasSensiveisNaoDevemSerCacheaveis() throws Exception {
+        Usuario cliente = criarUsuario(
+                email("cache"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "%s",
+                                  "senha": "%s"
+                                }
+                                """.formatted(cliente.getEmail(), SENHA_PADRAO)))
+                .andExpect(status().isOk())
                 .andExpect(header().string(
-                        HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS,
-                        "true"));
+                        HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"))
+                .andReturn();
+
+        String token = JsonPath.read(
+                login.getResponse().getContentAsString(), "$.token");
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(
+                        HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"));
     }
 
     @Test
@@ -611,5 +640,37 @@ class SecurityIntegrationTest {
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].id")
                         .value(ativo.getId().intValue()));
+    }
+
+    @Test
+    void catalogoPublicoNaoDeveExporCategoriasInativas() throws Exception {
+        String sufixo = UUID.randomUUID().toString().substring(0, 8);
+        String filtro = "Vitrine " + sufixo;
+
+        Categoria ativa = criarCategoria("Ativa " + filtro, true);
+        Categoria inativa = criarCategoria("Inativa " + filtro, false);
+
+        mockMvc.perform(get("/api/categorias")
+                        .param("nome", filtro)
+                        .param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].id")
+                        .value(ativa.getId().intValue()));
+
+        mockMvc.perform(get("/api/categorias/" + inativa.getId()))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/categorias/slug/" + inativa.getSlug()))
+                .andExpect(status().isNotFound());
+
+        Usuario admin = criarUsuario(
+                email("admin-categoria"), SENHA_PADRAO, TipoPerfil.ADMIN, true);
+        String token = login(admin.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(get("/api/categorias/" + inativa.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(inativa.getId().intValue()));
     }
 }

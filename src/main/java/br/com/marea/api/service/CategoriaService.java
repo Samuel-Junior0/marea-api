@@ -137,6 +137,28 @@ public class CategoriaService extends BaseService<Categoria> {
         return converterParaDetalhadaResponseDTO(categoria);
     }
 
+    // BUSCAR DETALHADA POR ID PARA O CATÁLOGO PÚBLICO
+    @Transactional(readOnly = true)
+    public CategoriaDetalhadaResponseDTO buscarDetalhadaPublicaPorId(Long id) {
+
+        Categoria categoria = buscarPorId(id, "Categoria");
+
+        validarAtiva(categoria, "Categoria não encontrada com o ID: " + id);
+
+        return converterParaDetalhadaResponseDTO(categoria);
+    }
+
+    // BUSCAR DETALHADA POR SLUG PARA O CATÁLOGO PÚBLICO
+    @Transactional(readOnly = true)
+    public CategoriaDetalhadaResponseDTO buscarDetalhadaPublicaPorSlug(String slug) {
+
+        Categoria categoria = buscarPorSlug(slug);
+
+        validarAtiva(categoria, "Categoria não encontrada com o slug: " + slug);
+
+        return converterParaDetalhadaResponseDTO(categoria);
+    }
+
     // LISTAR TODAS DETALHADAMENTE
     @Transactional(readOnly = true)
     public List<CategoriaDetalhadaResponseDTO> listarTodasDetalhadas() {
@@ -148,6 +170,7 @@ public class CategoriaService extends BaseService<Categoria> {
     // LISTAR DETALHADAS COM FILTROS E PAGINAÇÃO
     @Transactional(readOnly = true)
     public Page<CategoriaDetalhadaResponseDTO> listarDetalhadas(
+            boolean publico,
             String nome,
             Boolean ativo,
             Instant criadoDe,
@@ -155,6 +178,12 @@ public class CategoriaService extends BaseService<Categoria> {
             Instant atualizadoDe,
             Instant atualizadoAte,
             Pageable pageable) {
+
+        // A vitrine nunca expõe categorias inativas; pedir ativo=false
+        // publicamente devolve uma página vazia.
+        if (publico && Boolean.FALSE.equals(ativo)) {
+            return Page.empty(pageable);
+        }
 
         Specification<Categoria> filtro = (root, query, cb) -> {
 
@@ -166,7 +195,9 @@ public class CategoriaService extends BaseService<Categoria> {
                         "%" + nome.toLowerCase(Locale.ROOT) + "%"));
             }
 
-            if (ativo != null) {
+            if (publico) {
+                predicates.add(cb.isTrue(root.get("ativo")));
+            } else if (ativo != null) {
                 predicates.add(cb.equal(root.get("ativo"), ativo));
             }
 
@@ -343,6 +374,14 @@ public class CategoriaService extends BaseService<Categoria> {
     }
 
     // MÉTODOS AUXILIARES
+
+    // VALIDAR CATEGORIA VISÍVEL NO CATÁLOGO PÚBLICO
+    private void validarAtiva(Categoria categoria, String mensagem) {
+
+        if (!categoria.isAtivo()) {
+            throw new RecursoNaoEncontradoException(mensagem);
+        }
+    }
 
     // CRIAR CATEGORIA
     private Categoria criarCategoria(CategoriaRequestDTO dto, String nome, String slug) {

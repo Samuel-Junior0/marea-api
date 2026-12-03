@@ -70,7 +70,9 @@ public class SecurityConfig {
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuracao.setAllowedHeaders(List.of("*"));
         configuracao.setExposedHeaders(List.of("Location"));
-        configuracao.setAllowCredentials(true);
+        // A API autentica com Bearer token, não com cookies; credenciais
+        // CORS não são necessárias e ampliam a superfície de ataque.
+        configuracao.setAllowCredentials(false);
 
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();

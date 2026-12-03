@@ -85,7 +85,7 @@ class CategoriaControllerTest {
 
     @Test
     void deveBuscarCategoriaPorId() throws Exception {
-        when(categoriaService.buscarDetalhadaPorId(1L))
+        when(categoriaService.buscarDetalhadaPublicaPorId(1L))
                 .thenReturn(categoriaDetalhada(1L, true));
 
         mockMvc.perform(get("/api/categorias/1"))
@@ -95,7 +95,7 @@ class CategoriaControllerTest {
 
     @Test
     void deveBuscarCategoriaPorSlug() throws Exception {
-        when(categoriaService.buscarDetalhadaPorSlug("roupas"))
+        when(categoriaService.buscarDetalhadaPublicaPorSlug("roupas"))
                 .thenReturn(categoriaDetalhada(1L, true));
 
         mockMvc.perform(get("/api/categorias/slug/roupas"))
@@ -105,7 +105,7 @@ class CategoriaControllerTest {
 
     @Test
     void deveRetornar404QuandoCategoriaNaoExistir() throws Exception {
-        when(categoriaService.buscarDetalhadaPorId(99L))
+        when(categoriaService.buscarDetalhadaPublicaPorId(99L))
                 .thenThrow(new RecursoNaoEncontradoException(
                         "Categoria não encontrada com o ID: 99"));
 
@@ -117,7 +117,7 @@ class CategoriaControllerTest {
     @Test
     void deveListarCategoriasAtivas() throws Exception {
         when(categoriaService.listarDetalhadas(
-                any(), eq(true), any(), any(), any(), any(), any()))
+                eq(true), any(), eq(true), any(), any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(
                         List.of(categoriaDetalhada(1L, true)),
                         PageRequest.of(0, 20),

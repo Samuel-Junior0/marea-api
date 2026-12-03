@@ -164,7 +164,7 @@ class PaginacaoListagensIntegrationTest {
 
         Page<CategoriaDetalhadaResponseDTO> ativas =
                 categoriaService.listarDetalhadas(
-                        null, true, null, null, null, null,
+                        false, null, true, null, null, null, null,
                         PageRequest.of(0, 1, Sort.by("nome")));
 
         assertEquals(2, ativas.getTotalElements());

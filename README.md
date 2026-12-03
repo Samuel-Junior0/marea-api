@@ -4,7 +4,7 @@ API REST do e-commerce **Marea**, responsável por usuários, endereços, catego
 
 O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT stateless, **Spring Data JPA**, **Flyway** e **PostgreSQL**. A documentação interativa é gerada com **OpenAPI/Swagger UI**.
 
-> Status: em desenvolvimento. A suíte atual tem **169 testes automatizados**, todos passando com `./mvnw test`.
+> Status: em desenvolvimento. A suíte atual tem **203 testes automatizados**, todos passando com `./mvnw test`.
 
 ---
 
@@ -78,6 +78,7 @@ O catálogo (`GET /api/produtos/**` e `GET /api/categorias/**`) é público. As 
 - Cancelamento automático de pedidos `AGUARDANDO_PAGAMENTO` após 24 horas.
 - Pedido mínimo configurável: 6 peças **ou** R$ 300.
 - Notificação por e-mail a cada mudança de status (opcional, sem bloquear a transação).
+- Endereço principal consistente: o primeiro endereço ativo vira principal e, ao desativar/excluir o principal, outro ativo é promovido.
 - Soft delete (`ativo = false`) para usuários, endereços, categorias e produtos.
 - Exclusão definitiva apenas quando permitido pelas regras de negócio.
 - Filtros combináveis por nome, status, período, faixa de preço, entre outros.
@@ -148,7 +149,7 @@ Depois preencha os valores reais.
 | `JWT_SECRET` | Sim | — | Segredo HMAC do JWT, com no mínimo **32 bytes** |
 | `CORS_ALLOWED_ORIGINS` | Não | `http://localhost:5173,http://localhost:3000` | Origens permitidas, separadas por vírgula |
 | `ADMIN_EMAIL` | Não | — | E-mail do primeiro ADMIN criado no bootstrap |
-| `ADMIN_PASSWORD` | Não | — | Senha do primeiro ADMIN |
+| `ADMIN_PASSWORD` | Não | — | Senha do primeiro ADMIN (mín. 12 caracteres, com maiúscula, minúscula, número e símbolo) |
 | `PORT` | Não | `8080` | Porta HTTP da aplicação |
 | `SPRING_PROFILES_ACTIVE` | Não | — | Profile ativo (`dev`, `prod`, `test`) |
 | `NOTIFICACAO_EMAIL_HABILITADA` | Não | `false` | Habilita o envio de e-mail de status |
@@ -170,7 +171,7 @@ Depois preencha os valores reais.
 |---|---|---|
 | padrão | PostgreSQL | Flyway ativo, `ddl-auto=validate` |
 | `dev` | PostgreSQL | SQL exibido no log |
-| `prod` | PostgreSQL | `DB_SSLMODE=require` por padrão e SQL desativado |
+| `prod` | PostgreSQL | `DB_SSLMODE=require` por padrão, SQL desativado, Swagger desligado e Actuator restrito ao health |
 | `test` | H2 em memória | Flyway desativado, `ddl-auto=create-drop` |
 
 > O arquivo `application-dev.properties` está no `.gitignore`; ele existe apenas no ambiente local. Em um clone novo, o profile `dev` funciona com a configuração base e sem o log de SQL.
@@ -187,10 +188,12 @@ SPRING_PROFILES_ACTIVE=prod ./mvnw spring-boot:run
 Em bancos novos, o `AdminBootstrap` cria o primeiro usuário `ADMIN` se:
 
 - `ADMIN_EMAIL` e `ADMIN_PASSWORD` estiverem preenchidos;
-- ainda não existir nenhum usuário `ADMIN`;
+- ainda não existir nenhum usuário `ADMIN` **ativo**;
 - o e-mail informado ainda não pertencer a outro usuário.
 
-Se as variáveis não forem informadas, o bootstrap é ignorado. O bootstrap **não executa no profile `test`**.
+A senha precisa ter pelo menos 12 caracteres, com maiúscula, minúscula, número e caractere especial; caso contrário, a aplicação não sobe e informa o requisito. Se as variáveis não forem informadas, o bootstrap é ignorado. O bootstrap **não executa no profile `test`**.
+
+Se todos os ADMIN estiverem desativados, um novo ADMIN pode ser criado informando outro `ADMIN_EMAIL`. Se o e-mail configurado pertencer ao ADMIN inativo, o bootstrap apenas registra um aviso: reative o usuário existente ou use outro e-mail.
 
 > Depois que o primeiro ADMIN existe, novos administradores podem ser criados por `POST /api/usuarios/admins`, que exige um token `ADMIN`.
 
@@ -221,6 +224,8 @@ java -jar target/marea-api-0.0.1-SNAPSHOT.jar
 
 No Swagger, use o botão **Authorize** e informe apenas o token JWT retornado pelo login.
 
+No profile `prod`, Swagger/OpenAPI ficam desabilitados e o Actuator expõe apenas `/actuator/health`.
+
 ---
 
 ## Testes
@@ -239,10 +244,12 @@ Cobertura atual:
 - testes de JWT (claims, expiração e assinatura inválida);
 - testes de integração de segurança (401, 403, IDOR, usuário inativo, revogação de token, HSTS e rate limit com IP encaminhado);
 - testes de regressão de categorias (busca `IgnoreCase` e cadastro sem descrição);
-- testes de variações, publicação, catálogo público, pedido mínimo, expiração de pedidos e notificação;
-- testes de concorrência de estoque, cancelamento concorrente e idempotência de pedidos.
+- testes de variações, publicação, catálogo público (produtos e categorias), pedido mínimo, expiração de pedidos e notificação;
+- testes de concorrência de estoque, cancelamento concorrente e idempotência de pedidos;
+- testes de endereço principal (primeiro endereço, troca, desativação e exclusão);
+- testes de hardening: `Cache-Control` no login/me, CORS sem credenciais e política de senha do bootstrap.
 
-Resultado esperado: **169 testes, 0 falhas**.
+Resultado esperado: **203 testes, 0 falhas**.
 
 ---
 
@@ -458,7 +465,8 @@ Regras de publicação:
 - produtos novos nascem como rascunho (`publicado=false`);
 - `PATCH /publicar` exige `descricao`, `imagemUrl`, `guiaMedidas` e ao menos uma variação ativa;
 - o catálogo público mostra apenas produtos `publicado=true`, `ativo=true` e de categoria ativa;
-- `ADMIN` continua vendo rascunhos e produtos inativos nas mesmas rotas.
+- categorias inativas também não aparecem no catálogo público (lista, busca por ID e por slug);
+- `ADMIN` continua vendo rascunhos, produtos e categorias inativas nas mesmas rotas.
 
 ### Pedidos
 
@@ -698,9 +706,10 @@ marea-api/
 - **IP do rate limit.** O profile `prod` usa `server.forward-headers-strategy=framework`, então o IP vem do `X-Forwarded-For`. O proxy/load balancer precisa sobrescrever esse header; em desenvolvimento ele não é confiável.
 - **HTTPS não é terminado pela aplicação.** Use um proxy reverso/load balancer com TLS em produção.
 - **Token no corpo da resposta.** O frontend é responsável por armazenar o token com segurança.
-- **Swagger e health check públicos.** Se não forem desejados em produção, restrinja essas rotas no `SecurityConfig`.
-- **CORS com credenciais.** `allowCredentials=true`; mantenha `CORS_ALLOWED_ORIGINS` restrito às origens reais.
-- **Primeiro ADMIN via bootstrap.** Sem `ADMIN_EMAIL`/`ADMIN_PASSWORD`, um banco novo fica sem ADMIN, e não há rota pública para criar o primeiro administrador.
+- **Swagger desligado em produção.** O profile `prod` desabilita springdoc; o health check continua público. Se precisar do Swagger em produção, restrinja as rotas por rede.
+- **CORS sem credenciais.** A API usa Bearer token, então `allowCredentials=false`; mantenha `CORS_ALLOWED_ORIGINS` restrito às origens reais.
+- **Respostas sensíveis sem cache.** `/api/auth/login` e `/api/auth/me` enviam `Cache-Control: no-store` e `Pragma: no-cache`.
+- **Primeiro ADMIN via bootstrap.** Sem `ADMIN_EMAIL`/`ADMIN_PASSWORD`, um banco novo fica sem ADMIN, e não há rota pública para criar o primeiro administrador. A senha informada precisa atender à política mínima.
 - **Testes com H2.** A suíte não valida o comportamento específico do PostgreSQL; migrations e queries são validadas no ambiente real.
 - **Notificação por e-mail é opcional.** Sem SMTP configurado (`NOTIFICACAO_EMAIL_HABILITADA=false`), a mudança de status apenas gera log. O envio ocorre após o commit, com até 3 tentativas, e uma falha não desfaz o pedido. O health check não depende do SMTP (`management.health.mail.enabled=false`), pois o e-mail é best-effort.
 - **Expiração de pedidos.** O job roda a cada 15 minutos; o prazo e o intervalo são configuráveis em `app.pedido.expiracao-horas` e `app.pedido.expiracao-intervalo-ms`.
