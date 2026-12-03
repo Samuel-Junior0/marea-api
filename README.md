@@ -4,7 +4,7 @@ API REST do e-commerce **Marea**, responsável por usuários, endereços, catego
 
 O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT stateless, **Spring Data JPA**, **Flyway** e **PostgreSQL**. A documentação interativa é gerada com **OpenAPI/Swagger UI**.
 
-> Status: em desenvolvimento. A suíte atual tem **203 testes automatizados**, todos passando com `./mvnw test`.
+> Status: em desenvolvimento. A suíte atual tem **211 testes automatizados**, todos passando com `./mvnw test`.
 
 ---
 
@@ -249,7 +249,7 @@ Cobertura atual:
 - testes de endereço principal (primeiro endereço, troca, desativação e exclusão);
 - testes de hardening: `Cache-Control` no login/me, CORS sem credenciais e política de senha do bootstrap.
 
-Resultado esperado: **203 testes, 0 falhas**.
+Resultado esperado: **211 testes, 0 falhas**.
 
 ---
 
@@ -307,13 +307,23 @@ Cada usuário possui um campo `token_version`. O valor é incrementado quando:
 
 Tokens antigos passam a ser rejeitados. Usuários inativos também não conseguem autenticar, mesmo com um token ainda não expirado.
 
-### Rate limit de login
+### Rate limit
 
-- **5 falhas** em uma janela de **15 minutos** por combinação de e-mail normalizado + IP.
-- A 6ª tentativa retorna `429 Too Many Requests`.
-- Um login bem-sucedido limpa o contador daquela combinação.
+- **Login:** 5 falhas em uma janela de **15 minutos** por combinação de e-mail normalizado + IP. A 6ª tentativa retorna `429 Too Many Requests`; um login bem-sucedido limpa o contador.
+- **Cadastro público:** 5 cadastros por IP em **10 minutos**.
+- **Troca de senha:** 5 tentativas por usuário em **15 minutos**; uma troca bem-sucedida limpa o contador.
 
 O controle é **em memória e por instância**. Em ambiente com múltiplas instâncias, use Redis/Bucket4j ou solução equivalente.
+
+### Política de senha
+
+- Usuários em geral: **8 a 64 caracteres**, com ao menos uma letra e um número.
+- Primeiro `ADMIN` criado pelo bootstrap: mínimo de **12 caracteres**, com maiúscula, minúscula, número e caractere especial.
+- Senhas nunca são gravadas em log nem devolvidas em respostas.
+
+### Auditoria
+
+Eventos de segurança são gravados no logger `br.com.marea.api.audit`: login com sucesso/falha, requisições não autenticadas (401), acessos negados (403) e requisições de escrita (`POST`, `PUT`, `PATCH`, `DELETE`) em `/api`. O log contém apenas usuário, método, caminho, status e IP — nunca senha, token ou corpo da requisição.
 
 ### Segurança em produção (P0)
 
@@ -478,6 +488,7 @@ Regras de publicação:
 | `GET` | `/api/pedidos` | `ADMIN` | Lista todos os pedidos |
 | `GET` | `/api/pedidos/{id}` | `ADMIN` | Busca pedido por ID |
 | `PATCH` | `/api/pedidos/{id}/status` | `ADMIN` | Altera status |
+| `PATCH` | `/api/pedidos/{id}/rastreio` | `ADMIN` | Registra código de rastreio |
 | `DELETE` | `/api/pedidos/{id}` | `ADMIN` | Exclui pedido cancelado |
 
 Filtros:
@@ -516,6 +527,7 @@ Regras principais:
 - pedido de outro usuário retorna `404`, sem revelar se o ID existe;
 - ao cancelar, o estoque da variação é restaurado;
 - pedidos `AGUARDANDO_PAGAMENTO` com mais de 24 horas são cancelados automaticamente a cada 15 minutos, devolvendo o estoque;
+- o `ADMIN` pode registrar o código de rastreio; quando a notificação está habilitada, o cliente recebe um e-mail após o commit;
 - apenas pedidos `CANCELADO` podem ser excluídos.
 
 ---
@@ -702,7 +714,8 @@ marea-api/
 
 - **Sem refresh token.** O access token vale 30 minutos; após expirar, é necessário fazer login novamente.
 - **Sem endpoint de logout.** A API é stateless; a revogação ocorre por `tokenVersion` ao trocar a senha ou desativar o usuário.
-- **Rate limit em memória.** O controle de tentativas de login é por instância. Para múltiplas instâncias, use Redis/Bucket4j.
+- **Rate limit em memória.** Login, cadastro e troca de senha usam contadores por instância. Para múltiplas instâncias, use Redis/Bucket4j.
+- **Auditoria em log.** Os eventos de segurança vão para o logger `br.com.marea.api.audit`; a retenção e o envio para um SIEM dependem da infraestrutura.
 - **IP do rate limit.** O profile `prod` usa `server.forward-headers-strategy=framework`, então o IP vem do `X-Forwarded-For`. O proxy/load balancer precisa sobrescrever esse header; em desenvolvimento ele não é confiável.
 - **HTTPS não é terminado pela aplicação.** Use um proxy reverso/load balancer com TLS em produção.
 - **Token no corpo da resposta.** O frontend é responsável por armazenar o token com segurança.

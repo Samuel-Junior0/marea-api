@@ -7,7 +7,12 @@ import br.com.marea.api.exception.usuarioException.SenhaIncorretaException;
 import br.com.marea.api.model.Usuario;
 import br.com.marea.api.repository.UsuarioRepository;
 
+import java.util.regex.Pattern;
+
 public class UsuarioValidator {
+
+    private static final Pattern SENHA_FORTE =
+            Pattern.compile("^(?=.*[A-Za-z])(?=.*\\d).{8,64}$");
 
     // VALIDAR DISPONIBILIDADE DO E-MAIL NA ATUALIZAÇÃO
     public static void validarEmailDisponivel(String email, Usuario usuario,
@@ -49,6 +54,18 @@ public class UsuarioValidator {
 
             throw new InformacaoJaCadastradaException(
                     "Este CPF já está cadastrado");
+        }
+    }
+
+    // VALIDAR FORÇA DA SENHA
+    public static void validarSenhaForte(String senha) {
+
+        Validator.validarString(senha, "Senha");
+
+        if (!SENHA_FORTE.matcher(senha).matches()) {
+            throw new IllegalArgumentException(
+                    "A senha deve ter entre 8 e 64 caracteres e conter "
+                            + "ao menos uma letra e um número");
         }
     }
 

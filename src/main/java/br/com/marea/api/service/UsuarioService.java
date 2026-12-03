@@ -65,6 +65,7 @@ public class UsuarioService extends BaseService<Usuario> {
         Validator.validarString(dto.getSenhaAtual(), "Senha atual");
 
         UsuarioValidator.validarNovaSenha(dto);
+        UsuarioValidator.validarSenhaForte(dto.getNovaSenha());
 
         Usuario usuario = buscarPorId(id, "Usuário");
 
@@ -426,6 +427,7 @@ public class UsuarioService extends BaseService<Usuario> {
         Validator.validarString(dto.getNome(), "Nome");
         Validator.validarString(dto.getEmail(), "E-mail");
         Validator.validarString(dto.getSenha(), "Senha");
+        UsuarioValidator.validarSenhaForte(dto.getSenha());
         Validator.validarEntidade(tipoPerfil, "Tipo de perfil");
 
         String emailNormalizado = dto.getEmail().trim().toLowerCase(Locale.ROOT);

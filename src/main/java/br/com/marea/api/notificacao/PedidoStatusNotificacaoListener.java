@@ -25,4 +25,12 @@ public class PedidoStatusNotificacaoListener {
     public void aoAlterarStatus(PedidoStatusAlteradoEvent evento) {
         notificacaoService.enviarStatus(evento);
     }
+
+    @Async
+    @TransactionalEventListener(
+            phase = TransactionPhase.AFTER_COMMIT,
+            fallbackExecution = true)
+    public void aoAtualizarRastreio(PedidoRastreioAtualizadoEvent evento) {
+        notificacaoService.enviarRastreio(evento);
+    }
 }

@@ -7,6 +7,7 @@ import br.com.marea.api.dto.usuarioDTOS.UsuarioRequestDTO;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioResponseDTO;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioUpdateDTO;
 import br.com.marea.api.exception.handler.ErroResponseDTO;
+import br.com.marea.api.security.RateLimitService;
 import br.com.marea.api.service.UsuarioService;
 import br.com.marea.api.util.enuns.TipoPerfil;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,6 +18,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -43,9 +45,13 @@ import java.time.Instant;
 public class UsuarioController {
 
     private final UsuarioService usuarioService;
+    private final RateLimitService rateLimitService;
 
-    public UsuarioController(UsuarioService usuarioService) {
+    public UsuarioController(
+            UsuarioService usuarioService,
+            RateLimitService rateLimitService) {
         this.usuarioService = usuarioService;
+        this.rateLimitService = rateLimitService;
     }
 
     // CADASTRO
@@ -70,7 +76,10 @@ public class UsuarioController {
                     content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
     })
     public ResponseEntity<UsuarioResponseDTO> cadastrarCliente(
-            @Valid @RequestBody UsuarioRequestDTO dto) {
+            @Valid @RequestBody UsuarioRequestDTO dto,
+            HttpServletRequest request) {
+
+        rateLimitService.verificarCadastro(request.getRemoteAddr());
 
         UsuarioResponseDTO criado = usuarioService.cadastrarCliente(dto);
 
@@ -253,7 +262,11 @@ public class UsuarioController {
             @PathVariable Long id,
             @Valid @RequestBody UsuarioAlterarSenhaDTO dto) {
 
+        rateLimitService.verificarTrocaSenha(id);
+
         usuarioService.alterarSenha(id, dto);
+
+        rateLimitService.limparTrocaSenha(id);
     }
 
     @PatchMapping("/{id}/desativar")

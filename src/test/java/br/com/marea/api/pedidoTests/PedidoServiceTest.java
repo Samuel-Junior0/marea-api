@@ -1,6 +1,8 @@
 package br.com.marea.api.pedidoTests;
 
 import br.com.marea.api.dto.pedidoDTOS.ItemPedidoRequestDTO;
+import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
+import br.com.marea.api.dto.pedidoDTOS.PedidoRastreioUpdateDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoStatusUpdateDTO;
@@ -153,6 +155,12 @@ class PedidoServiceTest {
         return dto;
     }
 
+    private PedidoRastreioUpdateDTO rastreio(String codigo) {
+        PedidoRastreioUpdateDTO dto = new PedidoRastreioUpdateDTO();
+        dto.setCodigoRastreio(codigo);
+        return dto;
+    }
+
     private EnderecoUpdateDTO criarUpdateEndereco(Endereco endereco) {
         EnderecoUpdateDTO dto = new EnderecoUpdateDTO();
         dto.setApelido(endereco.getApelido());
@@ -186,6 +194,39 @@ class PedidoServiceTest {
         ProdutoVariacao atualizada = produtoVariacaoRepository
                 .findById(variacao.getId()).orElseThrow();
         assertEquals(8, atualizada.getEstoque());
+    }
+
+    @Test
+    void deveRegistrarCodigoDeRastreio() {
+        Usuario usuario = criarUsuario("rastreio");
+        Endereco endereco = criarEndereco(usuario);
+        ProdutoVariacao variacao = criarProduto(10, true);
+
+        PedidoResponseDTO pedido = pedidoService.cadastrar(
+                usuario.getId(), criarRequest(endereco.getId(), variacao.getId(), 1));
+
+        PedidoDetalhadoResponseDTO detalhado = pedidoService.alterarRastreio(
+                pedido.getId(), rastreio("BR123456789"));
+
+        assertEquals("BR123456789", detalhado.getCodigoRastreio());
+        assertEquals(
+                "BR123456789",
+                pedidoRepository.findById(pedido.getId())
+                        .orElseThrow()
+                        .getCodigoRastreio());
+    }
+
+    @Test
+    void deveImpedirRastreioVazio() {
+        Usuario usuario = criarUsuario("rastreio-vazio");
+        Endereco endereco = criarEndereco(usuario);
+        ProdutoVariacao variacao = criarProduto(10, true);
+
+        PedidoResponseDTO pedido = pedidoService.cadastrar(
+                usuario.getId(), criarRequest(endereco.getId(), variacao.getId(), 1));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> pedidoService.alterarRastreio(pedido.getId(), rastreio("   ")));
     }
 
     @Test

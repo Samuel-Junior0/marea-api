@@ -4,6 +4,7 @@ import br.com.marea.api.controller.UsuarioController;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioDetalhadoResponseDTO;
 import br.com.marea.api.dto.usuarioDTOS.UsuarioResponseDTO;
 import br.com.marea.api.exception.RecursoNaoEncontradoException;
+import br.com.marea.api.security.RateLimitService;
 import br.com.marea.api.service.UsuarioService;
 import br.com.marea.api.util.enuns.TipoPerfil;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,9 @@ class UsuarioControllerTest {
     @MockitoBean
     private UsuarioService usuarioService;
 
+    @MockitoBean
+    private RateLimitService rateLimitService;
+
     private UsuarioDetalhadoResponseDTO usuarioDetalhado(Long id, boolean ativo) {
         return new UsuarioDetalhadoResponseDTO(
                 id, "Ana Silva", "ana@exemplo.com", null, "11999999999",
@@ -58,7 +62,7 @@ class UsuarioControllerTest {
                                 {
                                   "nome": "Ana Silva",
                                   "email": "ana@exemplo.com",
-                                  "senha": "12345678"
+                                  "senha": "Senha12345"
                                 }
                                 """))
                 .andExpect(status().isCreated())

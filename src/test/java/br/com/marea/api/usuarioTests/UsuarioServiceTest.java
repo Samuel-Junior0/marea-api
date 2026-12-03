@@ -152,6 +152,27 @@ public class UsuarioServiceTest {
                 "Impedir cadastro com senha vazia"
         );
 
+        verificarFalha(
+                () -> usuarioService.cadastrarCliente(
+                        novoUsuario("Cliente Teste", emailCliente + "s1",
+                                "SenhaSemNumero", gerarCpf(), "11777777772")),
+                "Impedir cadastro com senha sem número"
+        );
+
+        verificarFalha(
+                () -> usuarioService.cadastrarCliente(
+                        novoUsuario("Cliente Teste", emailCliente + "s2",
+                                "12345678", gerarCpf(), "11777777771")),
+                "Impedir cadastro com senha sem letra"
+        );
+
+        verificarFalha(
+                () -> usuarioService.cadastrarCliente(
+                        novoUsuario("Cliente Teste", emailCliente + "s3",
+                                "Ab1", gerarCpf(), "11777777770")),
+                "Impedir cadastro com senha curta"
+        );
+
         var clienteSemDocumento = usuarioService.cadastrarCliente(
                 novoUsuario("Cliente Sem Documento", emailCliente + "w",
                         "Senha123", null, null)

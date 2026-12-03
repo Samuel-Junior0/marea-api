@@ -8,6 +8,7 @@ import br.com.marea.api.security.JwtService;
 import br.com.marea.api.security.LoginAttemptService;
 import br.com.marea.api.security.UsuarioDetails;
 import br.com.marea.api.security.UsuarioDetailsService;
+import br.com.marea.api.util.AuditLogger;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,7 @@ public class AuthService {
         } catch (UsernameNotFoundException excecao) {
             passwordEncoder.matches(dto.getSenha(), hashFicticio);
             loginAttemptService.registrarFalha(emailNormalizado, ip);
+            AuditLogger.loginFalhou(emailNormalizado, ip);
             throw new CredenciaisInvalidasException(MENSAGEM_CREDENCIAIS_INVALIDAS);
         }
 
@@ -69,10 +71,12 @@ public class AuthService {
 
         if (!senhaConfere || !usuario.isEnabled()) {
             loginAttemptService.registrarFalha(emailNormalizado, ip);
+            AuditLogger.loginFalhou(emailNormalizado, ip);
             throw new CredenciaisInvalidasException(MENSAGEM_CREDENCIAIS_INVALIDAS);
         }
 
         loginAttemptService.limpar(emailNormalizado, ip);
+        AuditLogger.loginSucesso(emailNormalizado, ip);
 
         String token = jwtService.gerarToken(usuario);
 

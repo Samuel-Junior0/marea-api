@@ -1,6 +1,7 @@
 package br.com.marea.api.security;
 
 import br.com.marea.api.exception.handler.ErroResponseDTO;
+import br.com.marea.api.util.AuditLogger;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
@@ -31,6 +32,9 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
             HttpServletRequest request,
             HttpServletResponse response,
             AuthenticationException authException) throws IOException {
+
+        AuditLogger.naoAutenticado(
+                request.getMethod(), request.getRequestURI(), request.getRemoteAddr());
 
         ErroResponseDTO erro = new ErroResponseDTO(
                 Instant.now(),

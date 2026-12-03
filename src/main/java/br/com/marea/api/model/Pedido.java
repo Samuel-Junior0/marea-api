@@ -42,6 +42,9 @@ public class Pedido extends BaseModel {
     @Column(name = "idempotency_key", length = 80)
     private String idempotencyKey;
 
+    @Column(name = "codigo_rastreio", length = 100)
+    private String codigoRastreio;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal = BigDecimal.ZERO;
 

@@ -36,6 +36,10 @@ public class UsuarioRequestDTO {
             max = 64,
             message = "A senha deve ter entre 8 e 64 caracteres"
     )
+    @Pattern(
+            regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,64}$",
+            message = "A senha deve conter ao menos uma letra e um número"
+    )
     private String senha;
 
     @Pattern(

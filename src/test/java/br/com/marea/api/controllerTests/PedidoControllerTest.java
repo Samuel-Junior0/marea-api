@@ -50,6 +50,7 @@ class PedidoControllerTest {
                         "Ana Silva", "58000000", "Rua Principal", "100", null,
                         "Centro", "João Pessoa", "PB"),
                 status,
+                null,
                 new BigDecimal("100.00"), new BigDecimal("10.00"),
                 new BigDecimal("110.00"), List.of(), Instant.now(), Instant.now());
     }
@@ -188,6 +189,28 @@ class PedidoControllerTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAGO"));
+    }
+
+    @Test
+    void deveRegistrarCodigoDeRastreio() throws Exception {
+        when(pedidoService.alterarRastreio(eq(5L), any()))
+                .thenReturn(new PedidoDetalhadoResponseDTO(
+                        5L, 1L, "Ana Silva", 10L,
+                        new EnderecoEntregaResponseDTO(
+                                "Ana Silva", "58000000", "Rua Principal", "100",
+                                null, "Centro", "João Pessoa", "PB"),
+                        StatusPedido.PAGO, "BR123456789",
+                        new BigDecimal("100.00"), new BigDecimal("10.00"),
+                        new BigDecimal("110.00"), List.of(),
+                        Instant.now(), Instant.now()));
+
+        mockMvc.perform(patch("/api/pedidos/5/rastreio")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "codigoRastreio": "BR123456789" }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigoRastreio").value("BR123456789"));
     }
 
     @Test

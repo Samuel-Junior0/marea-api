@@ -53,6 +53,40 @@ public class NotificacaoService {
                 Equipe Marea
                 """.formatted(evento.nomeCliente(), evento.pedidoId(), evento.status()));
 
+        enviar(evento.pedidoId(), mensagem);
+    }
+
+    public void enviarRastreio(PedidoRastreioAtualizadoEvent evento) {
+
+        if (!properties.isHabilitado()) {
+            LOGGER.info(
+                    "Notificação desabilitada. Pedido {} para {} recebeu rastreio {}",
+                    evento.pedidoId(), evento.email(), evento.codigoRastreio());
+            return;
+        }
+
+        SimpleMailMessage mensagem = new SimpleMailMessage();
+
+        mensagem.setFrom(properties.getRemetente());
+        mensagem.setTo(evento.email());
+        mensagem.setSubject("Pedido #" + evento.pedidoId()
+                + " - código de rastreio");
+        mensagem.setText("""
+                Olá, %s!
+
+                O pedido #%d já está com código de rastreio: %s.
+
+                Equipe Marea
+                """.formatted(
+                evento.nomeCliente(),
+                evento.pedidoId(),
+                evento.codigoRastreio()));
+
+        enviar(evento.pedidoId(), mensagem);
+    }
+
+    private void enviar(Long pedidoId, SimpleMailMessage mensagem) {
+
         int tentativas = Math.max(1, properties.getTentativas());
 
         for (int tentativa = 1; tentativa <= tentativas; tentativa++) {
@@ -62,13 +96,13 @@ public class NotificacaoService {
             } catch (MailException excecao) {
                 LOGGER.warn(
                         "Falha ao enviar notificação do pedido {} (tentativa {}/{}): {}",
-                        evento.pedidoId(), tentativa, tentativas,
+                        pedidoId, tentativa, tentativas,
                         excecao.getMessage());
 
                 if (tentativa == tentativas) {
                     LOGGER.error(
                             "Notificação do pedido {} descartada após {} tentativas",
-                            evento.pedidoId(), tentativas);
+                            pedidoId, tentativas);
                 }
             }
         }

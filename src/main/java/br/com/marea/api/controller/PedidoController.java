@@ -2,6 +2,7 @@ package br.com.marea.api.controller;
 
 import br.com.marea.api.dto.PaginaResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
+import br.com.marea.api.dto.pedidoDTOS.PedidoRastreioUpdateDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoStatusUpdateDTO;
@@ -268,6 +269,36 @@ public class PedidoController {
             @Valid @RequestBody PedidoStatusUpdateDTO dto) {
 
         return pedidoService.alterarStatus(id, dto);
+    }
+
+    @PatchMapping("/pedidos/{id}/rastreio")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(
+            summary = "Registrar código de rastreio",
+            description = """
+                    Registra o código de rastreio do pedido e notifica o
+                    cliente por e-mail quando a notificação está habilitada.
+                    """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Rastreio registrado",
+                    content = @Content(schema = @Schema(
+                            implementation = PedidoDetalhadoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Código de rastreio inválido",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Pedido não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public PedidoDetalhadoResponseDTO alterarRastreio(
+            @PathVariable Long id,
+            @Valid @RequestBody PedidoRastreioUpdateDTO dto) {
+
+        return pedidoService.alterarRastreio(id, dto);
     }
 
     // EXCLUSÃO

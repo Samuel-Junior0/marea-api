@@ -6,6 +6,7 @@ import br.com.marea.api.dto.pedidoDTOS.ItemPedidoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.EnderecoEntregaResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoRequestDTO;
+import br.com.marea.api.dto.pedidoDTOS.PedidoRastreioUpdateDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoStatusUpdateDTO;
 import br.com.marea.api.exception.RecursoNaoEncontradoException;
@@ -15,6 +16,7 @@ import br.com.marea.api.model.ItemPedido;
 import br.com.marea.api.model.Pedido;
 import br.com.marea.api.model.ProdutoVariacao;
 import br.com.marea.api.model.Usuario;
+import br.com.marea.api.notificacao.PedidoRastreioAtualizadoEvent;
 import br.com.marea.api.notificacao.PedidoStatusAlteradoEvent;
 import br.com.marea.api.repository.EnderecoRepository;
 import br.com.marea.api.repository.PedidoRepository;
@@ -264,6 +266,25 @@ public class PedidoService extends BaseService<Pedido> {
         return converterParaResponseDTO(pedido);
     }
 
+    // REGISTRAR CÓDIGO DE RASTREIO
+
+    public PedidoDetalhadoResponseDTO alterarRastreio(
+            Long id, PedidoRastreioUpdateDTO dto) {
+
+        Validator.validarEntidade(dto, "DTO");
+        Validator.validarString(dto.getCodigoRastreio(), "Código de rastreio");
+
+        Pedido pedido = buscarPedidoParaAtualizacao(id);
+
+        pedido.setCodigoRastreio(dto.getCodigoRastreio().trim());
+
+        pedidoRepository.save(pedido);
+
+        publicarNotificacaoRastreio(pedido);
+
+        return converterParaDetalhado(pedido);
+    }
+
     // EXPIRAÇÃO DE PEDIDOS AGUARDANDO PAGAMENTO (RF-03)
 
     // CANCELAR PEDIDOS EXPIRADOS E RESTAURAR O ESTOQUE
@@ -347,6 +368,7 @@ public class PedidoService extends BaseService<Pedido> {
                 pedido.getEndereco().getId(),
                 converterParaEnderecoEntrega(entrega),
                 pedido.getStatus(),
+                pedido.getCodigoRastreio(),
                 pedido.getSubtotal(),
                 pedido.getFrete(),
                 pedido.getTotal(),
@@ -581,6 +603,22 @@ public class PedidoService extends BaseService<Pedido> {
                 pedido.getUsuario().getEmail(),
                 pedido.getUsuario().getNome(),
                 pedido.getStatus()));
+    }
+
+    // PUBLICAR NOTIFICAÇÃO DE RASTREIO (RF-07)
+    private void publicarNotificacaoRastreio(Pedido pedido) {
+
+        if (pedido.getUsuario() == null
+                || pedido.getUsuario().getEmail() == null
+                || pedido.getCodigoRastreio() == null) {
+            return;
+        }
+
+        eventPublisher.publishEvent(new PedidoRastreioAtualizadoEvent(
+                pedido.getId(),
+                pedido.getUsuario().getEmail(),
+                pedido.getUsuario().getNome(),
+                pedido.getCodigoRastreio()));
     }
 
     // RESTAURAR ESTOQUE DE PEDIDO CANCELADO
