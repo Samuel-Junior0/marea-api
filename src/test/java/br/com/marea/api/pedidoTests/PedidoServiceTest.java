@@ -1,5 +1,7 @@
 package br.com.marea.api.pedidoTests;
 
+import br.com.marea.api.dto.cupomDTOS.CupomRequestDTO;
+import br.com.marea.api.dto.cupomDTOS.CupomResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.ItemPedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoDetalhadoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoRastreioUpdateDTO;
@@ -8,21 +10,25 @@ import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoStatusUpdateDTO;
 import br.com.marea.api.dto.enderecoDTOS.EnderecoUpdateDTO;
 import br.com.marea.api.model.Categoria;
+import br.com.marea.api.model.Cupom;
 import br.com.marea.api.model.Endereco;
 import br.com.marea.api.model.Pedido;
 import br.com.marea.api.model.Produto;
 import br.com.marea.api.model.ProdutoVariacao;
 import br.com.marea.api.model.Usuario;
 import br.com.marea.api.repository.CategoriaRepository;
+import br.com.marea.api.repository.CupomRepository;
 import br.com.marea.api.repository.EnderecoRepository;
 import br.com.marea.api.repository.PedidoRepository;
 import br.com.marea.api.repository.ProdutoRepository;
 import br.com.marea.api.repository.ProdutoVariacaoRepository;
 import br.com.marea.api.repository.UsuarioRepository;
+import br.com.marea.api.service.CupomService;
 import br.com.marea.api.service.EnderecoService;
 import br.com.marea.api.service.PedidoService;
 import br.com.marea.api.service.ProdutoService;
 import br.com.marea.api.util.enuns.StatusPedido;
+import br.com.marea.api.util.enuns.TipoDescontoCupom;
 import br.com.marea.api.util.enuns.TipoPerfil;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +37,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -74,6 +82,12 @@ class PedidoServiceTest {
 
     @Autowired
     private ProdutoVariacaoRepository produtoVariacaoRepository;
+
+    @Autowired
+    private CupomService cupomService;
+
+    @Autowired
+    private CupomRepository cupomRepository;
 
     private Usuario criarUsuario(String identificador) {
         Usuario usuario = new Usuario();
@@ -147,6 +161,24 @@ class PedidoServiceTest {
         dto.setItens(List.of(item));
 
         return dto;
+    }
+
+    private CupomResponseDTO criarCupom(
+            String codigo,
+            TipoDescontoCupom tipo,
+            String valor,
+            Integer quantidadeMaxima) {
+
+        CupomRequestDTO dto = new CupomRequestDTO();
+        dto.setCodigo(codigo);
+        dto.setDescricao("Cupom de teste");
+        dto.setTipoDesconto(tipo);
+        dto.setValor(new BigDecimal(valor));
+        dto.setInicioEm(Instant.now().minus(1, ChronoUnit.HOURS));
+        dto.setFimEm(Instant.now().plus(1, ChronoUnit.DAYS));
+        dto.setQuantidadeMaxima(quantidadeMaxima);
+
+        return cupomService.cadastrar(dto);
     }
 
     private PedidoStatusUpdateDTO status(StatusPedido status) {
@@ -460,5 +492,116 @@ class PedidoServiceTest {
         assertNotNull(pedidoService.buscarDetalhadoPorId(pedido.getId()));
         assertNotNull(pedidoService.buscarDetalhadoPorUsuarioEId(
                 usuario.getId(), pedido.getId()));
+    }
+
+    @Test
+    void deveAplicarCupomPercentualEDevolverUsoAoCancelar() {
+
+        Usuario usuario = criarUsuario("cupom-percentual");
+        Endereco endereco = criarEndereco(usuario);
+        ProdutoVariacao produto = criarProduto(10, true);
+
+        CupomResponseDTO cupom = criarCupom(
+                "PROMO10", TipoDescontoCupom.PERCENTUAL, "10.00", 1);
+
+        PedidoRequestDTO dto = criarRequest(
+                endereco.getId(), produto.getId(), 2);
+        dto.setCupomCodigo("promo10");
+
+        PedidoResponseDTO pedido = pedidoService.cadastrar(usuario.getId(), dto);
+
+        assertEquals(new BigDecimal("200.00"), pedido.getSubtotal());
+        assertEquals(new BigDecimal("20.00"), pedido.getDesconto());
+        assertEquals("PROMO10", pedido.getCupomCodigo());
+        assertEquals(new BigDecimal("200.00"), pedido.getTotal());
+
+        Cupom usado = cupomRepository.findById(cupom.getId()).orElseThrow();
+        assertEquals(1, usado.getQuantidadeUsada());
+
+        pedidoService.alterarStatus(pedido.getId(), status(StatusPedido.CANCELADO));
+
+        Cupom devolvido = cupomRepository.findById(cupom.getId()).orElseThrow();
+        assertEquals(0, devolvido.getQuantidadeUsada());
+    }
+
+    @Test
+    void deveAplicarCupomDeValorFixoLimitadoAoSubtotal() {
+
+        Usuario usuario = criarUsuario("cupom-fixo");
+        Endereco endereco = criarEndereco(usuario);
+        ProdutoVariacao produto = criarProduto(10, true);
+
+        criarCupom("FIXO150", TipoDescontoCupom.VALOR_FIXO, "150.00", null);
+
+        PedidoRequestDTO dto = criarRequest(
+                endereco.getId(), produto.getId(), 1);
+        dto.setCupomCodigo("FIXO150");
+
+        PedidoResponseDTO pedido = pedidoService.cadastrar(usuario.getId(), dto);
+
+        assertEquals(new BigDecimal("100.00"), pedido.getSubtotal());
+        assertEquals(new BigDecimal("100.00"), pedido.getDesconto());
+        assertEquals(new BigDecimal("20.00"), pedido.getTotal());
+    }
+
+    @Test
+    void deveImpedirUsoDeCupomEsgotado() {
+
+        Usuario usuario = criarUsuario("cupom-esgotado");
+        Endereco endereco = criarEndereco(usuario);
+        ProdutoVariacao produto = criarProduto(10, true);
+
+        criarCupom("UNICO", TipoDescontoCupom.PERCENTUAL, "10.00", 1);
+
+        PedidoRequestDTO primeiro = criarRequest(
+                endereco.getId(), produto.getId(), 1);
+        primeiro.setCupomCodigo("UNICO");
+
+        pedidoService.cadastrar(usuario.getId(), primeiro);
+
+        PedidoRequestDTO segundo = criarRequest(
+                endereco.getId(), produto.getId(), 1);
+        segundo.setCupomCodigo("UNICO");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> pedidoService.cadastrar(usuario.getId(), segundo));
+    }
+
+    @Test
+    void deveImpedirUsoDeCupomExpirado() {
+
+        Usuario usuario = criarUsuario("cupom-expirado");
+        Endereco endereco = criarEndereco(usuario);
+        ProdutoVariacao produto = criarProduto(10, true);
+
+        CupomResponseDTO cupom = criarCupom(
+                "VENCIDO", TipoDescontoCupom.PERCENTUAL, "10.00", null);
+
+        Cupom entidade = cupomRepository.findById(cupom.getId()).orElseThrow();
+        entidade.setInicioEm(Instant.now().minus(2, ChronoUnit.DAYS));
+        entidade.setFimEm(Instant.now().minus(1, ChronoUnit.DAYS));
+        cupomRepository.save(entidade);
+
+        PedidoRequestDTO dto = criarRequest(
+                endereco.getId(), produto.getId(), 1);
+        dto.setCupomCodigo("VENCIDO");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> pedidoService.cadastrar(usuario.getId(), dto));
+    }
+
+    @Test
+    void deveImpedirUsoDeCupomInexistente() {
+
+        Usuario usuario = criarUsuario("cupom-inexistente");
+        Endereco endereco = criarEndereco(usuario);
+        ProdutoVariacao produto = criarProduto(10, true);
+
+        PedidoRequestDTO dto = criarRequest(
+                endereco.getId(), produto.getId(), 1);
+        dto.setCupomCodigo("NAOEXISTE");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> pedidoService.cadastrar(usuario.getId(), dto));
     }
 }

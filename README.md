@@ -4,7 +4,7 @@ API REST do e-commerce **Marea**, responsável por usuários, endereços, catego
 
 O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT stateless, **Spring Data JPA**, **Flyway** e **PostgreSQL**. A documentação interativa é gerada com **OpenAPI/Swagger UI**.
 
-> Status: em desenvolvimento. A suíte atual tem **211 testes automatizados**, todos passando com `./mvnw test`.
+> Status: em desenvolvimento. A suíte atual tem **246 testes automatizados**, todos passando com `./mvnw test`.
 
 ---
 
@@ -79,6 +79,9 @@ O catálogo (`GET /api/produtos/**` e `GET /api/categorias/**`) é público. As 
 - Pedido mínimo configurável: 6 peças **ou** R$ 300.
 - Notificação por e-mail a cada mudança de status (opcional, sem bloquear a transação).
 - Endereço principal consistente: o primeiro endereço ativo vira principal e, ao desativar/excluir o principal, outro ativo é promovido.
+- Cupons de desconto gerenciados por `ADMIN`, com vigência limitada, limite opcional de usos e desconto percentual ou fixo.
+- Relatórios administrativos de vendas, cadastros de clientes e lucro bruto por produto e por período.
+- Custo interno do produto (`precoCusto`) congelado no item do pedido para preservar o lucro histórico.
 - Soft delete (`ativo = false`) para usuários, endereços, categorias e produtos.
 - Exclusão definitiva apenas quando permitido pelas regras de negócio.
 - Filtros combináveis por nome, status, período, faixa de preço, entre outros.
@@ -247,9 +250,11 @@ Cobertura atual:
 - testes de variações, publicação, catálogo público (produtos e categorias), pedido mínimo, expiração de pedidos e notificação;
 - testes de concorrência de estoque, cancelamento concorrente e idempotência de pedidos;
 - testes de endereço principal (primeiro endereço, troca, desativação e exclusão);
+- testes de cupons (vigência, limite de usos, desconto e devolução do uso no cancelamento ou na expiração automática);
+- testes dos relatórios de vendas, cadastros de clientes e lucros;
 - testes de hardening: `Cache-Control` no login/me, CORS sem credenciais e política de senha do bootstrap.
 
-Resultado esperado: **211 testes, 0 falhas**.
+Resultado esperado: **246 testes, 0 falhas**.
 
 ---
 
@@ -350,6 +355,8 @@ Eventos de segurança são gravados no logger `br.com.marea.api.audit`: login co
 | Rotas administrativas de pedidos | Não | Não | Sim |
 | Leitura de categorias/produtos | Sim | — | — |
 | Escrita de categorias/produtos | Não | Não | Sim |
+| Cupons de desconto | Não | Não | Sim |
+| Relatórios administrativos | Não | Não | Sim |
 
 > O `ADMIN` tem acesso total. Um `CLIENTE` só acessa recursos vinculados ao próprio `usuarioId`. A alteração de senha é permitida apenas ao próprio usuário, nem mesmo para outro `ADMIN`.
 
@@ -359,7 +366,7 @@ Eventos de segurança são gravados no logger `br.com.marea.api.audit`: login co
 
 ### Paginação
 
-Todas as listagens (`/api/produtos`, `/api/categorias`, `/api/pedidos`, `/api/usuarios`, `/api/usuarios/{id}/pedidos` e `/api/usuarios/{id}/enderecos`) aceitam:
+Todas as listagens (`/api/produtos`, `/api/categorias`, `/api/pedidos`, `/api/usuarios`, `/api/usuarios/{id}/pedidos`, `/api/usuarios/{id}/enderecos` e `/api/cupons`) aceitam:
 
 | Parâmetro | Padrão | Descrição |
 |---|---|---|
@@ -388,6 +395,7 @@ Campos ordenáveis por listagem:
 - categorias: `id`, `nome`, `criadoEm`, `atualizadoEm` (padrão `nome,asc`);
 - pedidos: `id`, `status`, `total`, `criadoEm`, `atualizadoEm` (padrão `criadoEm,desc`);
 - usuários: `id`, `nome`, `email`, `criadoEm`, `atualizadoEm` (padrão `nome,asc`);
+- cupons: `id`, `codigo`, `fimEm`, `quantidadeUsada`, `criadoEm`, `atualizadoEm` (padrão `criadoEm,desc`);
 - endereços: `id`, `cidade`, `uf`, `criadoEm`, `atualizadoEm` (padrão `criadoEm,desc`).
 
 Quando o campo principal empata, `id` é usado como critério de desempate (`asc`) para manter a paginação determinística; o campo `sort` da resposta reflete a ordenação efetiva.
@@ -470,6 +478,8 @@ Filtros de listagem: `nome`, `ativo`, `categoriaId`, `precoMin`/`precoMax` (semp
 
 Cada produto possui variações com `cor`, `tamanho`, `sku` único e `estoque` próprio. O campo `estoque` do produto é a soma das variações ativas.
 
+O campo opcional `precoCusto` (custo interno) é aceito no cadastro e na atualização por `ADMIN` e usado apenas nos relatórios de lucro. Ele não é exposto nas respostas de produto; na atualização, omiti-lo preserva o valor atual.
+
 Regras de publicação:
 
 - produtos novos nascem como rascunho (`publicado=false`);
@@ -523,12 +533,69 @@ Regras principais:
 - o cancelamento também trava o pedido e as variações, restaurando o estoque exatamente uma vez;
 - o cabeçalho opcional `Idempotency-Key` evita pedido duplicado em retentativas: a mesma chave, para o mesmo usuário, devolve o pedido já criado sem debitar estoque de novo;
 - o preço unitário é copiado do produto no momento da compra;
+- o custo unitário interno (`precoCusto`) também é copiado no item, para o relatório de lucros;
+- o código do cupom é opcional em `cupomCodigo`; quando informado, é normalizado para maiúsculas e validado quanto a existência, ativação, vigência e limite de usos;
+- o desconto é calculado sobre o subtotal e o total passa a ser `subtotal + frete - desconto`; o código e o valor do desconto ficam congelados no pedido;
+- cada uso do cupom é contabilizado na criação do pedido e devolvido quando o pedido é cancelado (manualmente ou pela expiração automática);
 - os dados de entrega são congelados no pedido no momento da compra: alterações ou a desativação do endereço não mudam o histórico do pedido;
 - pedido de outro usuário retorna `404`, sem revelar se o ID existe;
 - ao cancelar, o estoque da variação é restaurado;
 - pedidos `AGUARDANDO_PAGAMENTO` com mais de 24 horas são cancelados automaticamente a cada 15 minutos, devolvendo o estoque;
 - o `ADMIN` pode registrar o código de rastreio; quando a notificação está habilitada, o cliente recebe um e-mail após o commit;
 - apenas pedidos `CANCELADO` podem ser excluídos.
+
+### Cupons
+
+| Método | Endpoint | Acesso | Descrição |
+|---|---|---|---|
+| `POST` | `/api/cupons` | `ADMIN` | Cadastra cupom |
+| `GET` | `/api/cupons` | `ADMIN` | Lista cupons com filtros |
+| `GET` | `/api/cupons/{id}` | `ADMIN` | Busca cupom por ID |
+| `PUT` | `/api/cupons/{id}` | `ADMIN` | Atualiza cupom |
+| `PATCH` | `/api/cupons/{id}/ativar` | `ADMIN` | Ativa cupom |
+| `PATCH` | `/api/cupons/{id}/desativar` | `ADMIN` | Desativa cupom |
+| `DELETE` | `/api/cupons/{id}` | `ADMIN` | Exclui cupom nunca utilizado |
+
+Filtros de listagem: `codigo`, `ativo`, `vigente`, `criadoDe`/`criadoAte`.
+
+Regras principais:
+
+- `codigo` é único sem diferenciar maiúsculas de minúsculas e é armazenado em maiúsculas;
+- `tipoDesconto` aceita `PERCENTUAL` (valor de até 100) ou `VALOR_FIXO` (valor em reais);
+- `fimEm` é obrigatório e precisa estar no futuro no cadastro/atualização;
+- `inicioEm` é opcional; quando informado, precisa ser anterior a `fimEm`;
+- `quantidadeMaxima` é opcional: omitido ou `null` significa usos ilimitados até o fim da vigência;
+- não é possível reduzir `quantidadeMaxima` abaixo de `quantidadeUsada`;
+- cupons já utilizados não podem ser excluídos (podem ser desativados);
+- `vigente` indica se o cupom está ativo e dentro do período de vigência.
+
+### Relatórios
+
+Todos os endpoints são exclusivos de `ADMIN` e recebem o período em ISO-8601 via `inicio` e `fim` (instantes UTC).
+
+| Método | Endpoint | Descrição |
+|---|---|---|
+| `GET` | `/api/relatorios/vendas` | Consolida vendas, ticket médio, status, evolução diária e produtos mais vendidos |
+| `GET` | `/api/relatorios/clientes` | Consolida novos cadastros e a situação atual da base de clientes |
+| `GET` | `/api/relatorios/lucros` | Calcula receita, custo, descontos, lucro bruto e margem por produto e por dia |
+
+Regras principais:
+
+- por padrão, vendas e lucros consideram apenas pedidos com status de venda confirmada: `PAGO`, `EM_SEPARACAO`, `ENVIADO` e `ENTREGUE`;
+- o parâmetro opcional `status` restringe o relatório a um status específico, inclusive `AGUARDANDO_PAGAMENTO` ou `CANCELADO`;
+- `lucroBruto = receitaItens - custoItens - descontos`;
+- o frete é informativo e não entra no lucro, pois seu custo não é modelado;
+- `margemBrutaPercentual = lucroBruto / receitaItens * 100`;
+- o custo usa o `custoUnitario` congelado no item no momento da compra, preservando o histórico;
+- no detalhamento por produto, o `lucro` considera a receita e o custo do item; os descontos são do pedido e aparecem nos totais e no consolidado diário;
+- `precoCusto` é um campo interno de produto: pode ser enviado por `ADMIN` no cadastro/atualização, mas não é exposto nas respostas públicas de produto.
+
+Exemplo:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/api/relatorios/lucros?inicio=2026-01-01T00:00:00Z&fim=2026-01-31T23:59:59Z"
+```
 
 ---
 
@@ -663,6 +730,8 @@ As migrations ficam em `src/main/resources/db/migration` e são aplicadas automa
 | `V4__produto_variacoes_publicacao.sql` | Cria variações, migra o estoque/itens e adiciona publicação e guia de medidas |
 | `V5__idempotencia_pedidos.sql` | Adiciona `idempotency_key` e restrição única por usuário |
 | `V6__snapshot_endereco_pedido.sql` | Adiciona o snapshot do endereço de entrega em `pedidos` e preenche os pedidos existentes |
+| `V7__codigo_rastreio_pedido.sql` | Adiciona o código de rastreio em `pedidos` |
+| `V8__cupons_relatorios_custo.sql` | Cria cupons, adiciona desconto/snapshot do cupom nos pedidos e custo do produto/item para os relatórios |
 
 O Hibernate está configurado com `ddl-auto=validate`: ele apenas valida o schema, não cria tabelas. Em produção, mantenha o Flyway habilitado.
 
@@ -676,6 +745,7 @@ produtos 1---N produto_variacoes
 produto_variacoes 1---N itens_pedido
 categorias 1---N produtos
 pedidos  N---1 enderecos
+pedidos  N---1 cupons
 ```
 
 ---
@@ -726,7 +796,8 @@ marea-api/
 - **Testes com H2.** A suíte não valida o comportamento específico do PostgreSQL; migrations e queries são validadas no ambiente real.
 - **Notificação por e-mail é opcional.** Sem SMTP configurado (`NOTIFICACAO_EMAIL_HABILITADA=false`), mudanças de status e de rastreio apenas geram log. O envio ocorre após o commit, com até 3 tentativas, e uma falha não desfaz o pedido. O health check não depende do SMTP (`management.health.mail.enabled=false`), pois o e-mail é best-effort.
 - **Expiração de pedidos.** O job roda a cada 15 minutos; o prazo e o intervalo são configuráveis em `app.pedido.expiracao-horas` e `app.pedido.expiracao-intervalo-ms`.
-- **Migrations em PostgreSQL.** As migrations `V1`–`V7` foram validadas contra PostgreSQL 17 com Flyway e `ddl-auto=validate`; os testes automatizados usam H2 com `ddl-auto=create-drop`.
+- **Migrations em PostgreSQL.** As migrations `V1`–`V8` foram validadas contra PostgreSQL 17 com Flyway e `ddl-auto=validate`; os testes automatizados usam H2 com `ddl-auto=create-drop`.
+- **Custo histórico.** Pedidos anteriores à `V8` ficam com `custoUnitario = 0`, pois o custo não era armazenado; o relatório de lucros é preciso para pedidos criados após a migration.
 
 ---
 

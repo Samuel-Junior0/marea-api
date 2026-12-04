@@ -32,6 +32,11 @@ public class Produto extends BaseModel {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal preco;
 
+    // Custo interno, usado para calcular o lucro dos relatórios.
+    // Não é exposto nas respostas públicas do catálogo.
+    @Column(name = "preco_custo", nullable = false, precision = 12, scale = 2)
+    private BigDecimal precoCusto = BigDecimal.ZERO;
+
     @Column(name = "imagem_url", length = 500)
     private String imagemUrl;
 

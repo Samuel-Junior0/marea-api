@@ -5,6 +5,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -24,7 +25,9 @@ public class PedidoRequestDTO {
     @Digits(integer = 10, fraction = 2, message = "O frete deve ter no máximo 10 dígitos inteiros e 2 decimais")
     private BigDecimal frete;
 
+    @Size(max = 40, message = "O código do cupom deve ter no máximo 40 caracteres")
+    private String cupomCodigo;
+
     @NotEmpty(message = "O pedido deve conter ao menos um item")
-    @Valid
-    private List<ItemPedidoRequestDTO> itens;
+    private List<@Valid ItemPedidoRequestDTO> itens;
 }

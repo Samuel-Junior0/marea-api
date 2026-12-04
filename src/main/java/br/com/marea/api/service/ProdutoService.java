@@ -71,6 +71,7 @@ public class ProdutoService extends BaseService<Produto> {
 
         ProdutoValidator.validarCategoria(categoria);
         ProdutoValidator.validarPreco(dto.getPreco());
+        ProdutoValidator.validarPrecoCusto(dto.getPrecoCusto());
         ProdutoValidator.validarSlugCadastrado(slugNormalizado, produtoRepository);
 
         Produto produto = criarProduto(dto, categoria, nomeNormalizado, slugNormalizado);
@@ -342,6 +343,7 @@ public class ProdutoService extends BaseService<Produto> {
 
         ProdutoValidator.validarCategoria(categoria);
         ProdutoValidator.validarPreco(dto.getPreco());
+        ProdutoValidator.validarPrecoCusto(dto.getPrecoCusto());
         ProdutoValidator.validarSlugDisponivel(slugNormalizado, produto, produtoRepository);
 
         modificarProduto(produto, dto, categoria, nomeNormalizado, slugNormalizado);
@@ -498,6 +500,9 @@ public class ProdutoService extends BaseService<Produto> {
         produto.setSlug(slug);
         produto.setDescricao(normalizarOpcional(dto.getDescricao()));
         produto.setPreco(dto.getPreco());
+        produto.setPrecoCusto(dto.getPrecoCusto() == null
+                ? BigDecimal.ZERO
+                : dto.getPrecoCusto());
         produto.setImagemUrl(normalizarOpcional(dto.getImagemUrl()));
         produto.setGuiaMedidas(normalizarOpcional(dto.getGuiaMedidas()));
         produto.setAtivo(true);
@@ -517,6 +522,12 @@ public class ProdutoService extends BaseService<Produto> {
         produto.setSlug(slug);
         produto.setDescricao(normalizarOpcional(dto.getDescricao()));
         produto.setPreco(dto.getPreco());
+
+        // O custo é opcional na atualização; omiti-lo preserva o valor atual.
+        if (dto.getPrecoCusto() != null) {
+            produto.setPrecoCusto(dto.getPrecoCusto());
+        }
+
         produto.setImagemUrl(normalizarOpcional(dto.getImagemUrl()));
         produto.setGuiaMedidas(normalizarOpcional(dto.getGuiaMedidas()));
 

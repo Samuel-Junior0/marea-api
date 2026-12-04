@@ -45,11 +45,21 @@ public class Pedido extends BaseModel {
     @Column(name = "codigo_rastreio", length = 100)
     private String codigoRastreio;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cupom_id")
+    private Cupom cupom;
+
+    @Column(name = "cupom_codigo", length = 40)
+    private String cupomCodigo;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal = BigDecimal.ZERO;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal frete = BigDecimal.ZERO;
+
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal desconto = BigDecimal.ZERO;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal total = BigDecimal.ZERO;

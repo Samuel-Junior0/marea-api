@@ -33,6 +33,9 @@ final class Paginacao {
     static final Map<String, String> CAMPOS_ENDERECO = camposOrdenados(
             "id", "cidade", "uf", "criadoEm", "atualizadoEm");
 
+    static final Map<String, String> CAMPOS_CUPOM = camposOrdenados(
+            "id", "codigo", "fimEm", "quantidadeUsada", "criadoEm", "atualizadoEm");
+
     private Paginacao() {
     }
 

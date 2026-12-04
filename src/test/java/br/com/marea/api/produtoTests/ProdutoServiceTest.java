@@ -123,6 +123,52 @@ class ProdutoServiceTest {
     }
 
     @Test
+    void devePersistirCustoInternoNoCadastro() {
+        Categoria categoria = criarCategoria(true);
+        ProdutoRequestDTO dto = criarRequest(categoria, "produto-com-custo");
+        dto.setPrecoCusto(new BigDecimal("40.00"));
+
+        ProdutoResponseDTO resposta = produtoService.cadastrar(dto);
+
+        Produto produto = produtoRepository.findById(resposta.getId()).orElseThrow();
+
+        assertEquals(new BigDecimal("40.00"), produto.getPrecoCusto());
+    }
+
+    @Test
+    void devePreservarCustoQuandoOmitidoNaAtualizacao() {
+        Categoria categoria = criarCategoria(true);
+        ProdutoRequestDTO cadastro = criarRequest(categoria, "produto-custo-preservado");
+        cadastro.setPrecoCusto(new BigDecimal("40.00"));
+
+        ProdutoResponseDTO produto = produtoService.cadastrar(cadastro);
+
+        ProdutoUpdateDTO dto = new ProdutoUpdateDTO();
+        dto.setCategoriaId(categoria.getId());
+        dto.setNome("Produto Teste");
+        dto.setSlug("produto-custo-preservado");
+        dto.setPreco(new BigDecimal("120.00"));
+        dto.setVariacoes(List.of(
+                criarVariacao("SKU-produto-custo-preservado-novo", 10)));
+
+        produtoService.atualizar(produto.getId(), dto);
+
+        Produto atualizado = produtoRepository.findById(produto.getId()).orElseThrow();
+
+        assertEquals(new BigDecimal("40.00"), atualizado.getPrecoCusto());
+    }
+
+    @Test
+    void deveImpedirCustoNegativo() {
+        Categoria categoria = criarCategoria(true);
+        ProdutoRequestDTO dto = criarRequest(categoria, "produto-custo-negativo");
+        dto.setPrecoCusto(new BigDecimal("-0.01"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> produtoService.cadastrar(dto));
+    }
+
+    @Test
     void deveImpedirEstoqueNegativo() {
         Categoria categoria = criarCategoria(true);
         ProdutoRequestDTO dto = criarRequest(categoria, "produto-estoque-negativo");

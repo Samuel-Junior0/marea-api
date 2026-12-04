@@ -17,8 +17,24 @@ public interface PedidoRepository extends BaseRepository<Pedido> {
 
     boolean existsByEnderecoId(Long enderecoId);
 
+    boolean existsByCupomId(Long cupomId);
+
     Optional<Pedido> findByUsuarioIdAndIdempotencyKey(
             Long usuarioId, String idempotencyKey);
+
+    // Carrega os itens, as variações e os produtos em uma única consulta
+    // para os relatórios, evitando N+1.
+    @Query("""
+            select distinct p
+            from Pedido p
+            left join fetch p.itens i
+            left join fetch i.variacao v
+            left join fetch v.produto
+            where p.criadoEm between :inicio and :fim
+            """)
+    List<Pedido> findComItensPorPeriodo(
+            @Param("inicio") Instant inicio,
+            @Param("fim") Instant fim);
 
     @Query("""
             select p.id

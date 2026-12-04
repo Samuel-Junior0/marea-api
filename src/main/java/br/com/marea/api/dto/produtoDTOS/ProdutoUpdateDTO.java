@@ -33,12 +33,19 @@ public class ProdutoUpdateDTO {
     @Digits(integer = 10, fraction = 2, message = "O preço deve ter no máximo 10 dígitos inteiros e 2 decimais")
     private BigDecimal preco;
 
+    /**
+     * Custo interno do produto. Quando omitido na atualização, o valor atual
+     * é preservado.
+     */
+    @DecimalMin(value = "0.00", message = "O custo não pode ser negativo")
+    @Digits(integer = 10, fraction = 2, message = "O custo deve ter no máximo 10 dígitos inteiros e 2 decimais")
+    private BigDecimal precoCusto;
+
     @Size(max = 500, message = "A URL da imagem deve ter no máximo 500 caracteres")
     private String imagemUrl;
 
     @Size(max = 5000, message = "O guia de medidas deve ter no máximo 5000 caracteres")
     private String guiaMedidas;
 
-    @Valid
-    private List<ProdutoVariacaoRequestDTO> variacoes;
+    private List<@Valid ProdutoVariacaoRequestDTO> variacoes;
 }
