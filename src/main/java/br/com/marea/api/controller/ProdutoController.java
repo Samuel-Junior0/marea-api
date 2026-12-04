@@ -306,6 +306,33 @@ public class ProdutoController {
         return produtoService.publicar(id);
     }
 
+    @PatchMapping("/{id}/despublicar")
+    @PreAuthorize("hasRole('ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Despublicar produto",
+            description = """
+                    Remove o produto da vitrine sem desativá-lo. O cadastro,
+                    o estoque e as variações são preservados.
+                    """)
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Produto despublicado",
+                    content = @Content(schema = @Schema(implementation = ProdutoResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Produto já está despublicado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class))),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Produto não encontrado",
+                    content = @Content(schema = @Schema(implementation = ErroResponseDTO.class)))
+    })
+    public ProdutoResponseDTO despublicar(@PathVariable Long id) {
+        return produtoService.despublicar(id);
+    }
+
     // EXCLUSÃO
 
     @DeleteMapping("/{id}")

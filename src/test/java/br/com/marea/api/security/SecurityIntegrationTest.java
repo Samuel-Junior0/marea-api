@@ -263,6 +263,21 @@ class SecurityIntegrationTest {
     }
 
     @Test
+    void clienteNaoDeveDespublicarProduto() throws Exception {
+        Usuario cliente = criarUsuario(
+                email("cliente"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+        Categoria categoria = criarCategoria("Roupas", true);
+        Produto produto = criarProduto(categoria, "Produto publicado", true, true);
+
+        String token = login(cliente.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(patch("/api/produtos/" + produto.getId() + "/despublicar")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+    }
+
+    @Test
     void clienteDeveAcessarProprioRecurso() throws Exception {
         Usuario cliente = criarUsuario(
                 email("proprio"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);

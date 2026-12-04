@@ -4,7 +4,7 @@ API REST do e-commerce **Marea**, responsável por usuários, endereços, catego
 
 O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT stateless, **Spring Data JPA**, **Flyway** e **PostgreSQL**. A documentação interativa é gerada com **OpenAPI/Swagger UI**.
 
-> Status: em desenvolvimento. A suíte atual tem **247 testes automatizados**, todos passando com `./mvnw test`.
+> Status: em desenvolvimento. A suíte atual tem **254 testes automatizados**, todos passando com `./mvnw test`.
 
 ---
 
@@ -72,7 +72,7 @@ O catálogo (`GET /api/produtos/**` e `GET /api/categorias/**`) é público. As 
 - Consulta administrativa de todos os pedidos.
 - Transições de status de pedido com regras de negócio.
 - Variações de produto (cor, tamanho, SKU único e estoque próprio).
-- Cadastro em rascunho e publicação somente com descrição, imagem, guia de medidas e variação ativa.
+- Cadastro em rascunho, publicação somente com descrição, imagem, guia de medidas e variação ativa, e despublicação sem desativar o produto.
 - Controle de estoque por variação na criação e no cancelamento de pedidos.
 - Lock pessimista por variação para impedir venda duplicada em compras simultâneas.
 - Idempotência opcional na criação de pedidos via cabeçalho `Idempotency-Key`.
@@ -291,7 +291,7 @@ Cobertura atual:
 - testes dos relatórios de vendas, cadastros de clientes e lucros;
 - testes de hardening: `Cache-Control` no login/me, CORS sem credenciais e política de senha do bootstrap.
 
-Resultado esperado: **247 testes, 0 falhas**.
+Resultado esperado: **254 testes, 0 falhas**.
 
 ---
 
@@ -507,6 +507,7 @@ Filtros de listagem: `nome`, `ativo`, `criadoDe`/`criadoAte`, `atualizadoDe`/`at
 | `GET` | `/api/produtos/slug/{slug}` | Público | Busca por slug |
 | `PUT` | `/api/produtos/{id}` | `ADMIN` | Atualiza produto |
 | `PATCH` | `/api/produtos/{id}/publicar` | `ADMIN` | Publica produto com cadastro completo |
+| `PATCH` | `/api/produtos/{id}/despublicar` | `ADMIN` | Remove da vitrine sem desativar |
 | `PATCH` | `/api/produtos/{id}/ativar` | `ADMIN` | Ativa produto |
 | `PATCH` | `/api/produtos/{id}/desativar` | `ADMIN` | Desativa produto |
 | `DELETE` | `/api/produtos/{id}` | `ADMIN` | Exclui produto sem itens de pedido |
@@ -521,6 +522,7 @@ Regras de publicação:
 
 - produtos novos nascem como rascunho (`publicado=false`);
 - `PATCH /publicar` exige `descricao`, `imagemUrl`, `guiaMedidas` e ao menos uma variação ativa;
+- `PATCH /despublicar` remove o produto da vitrine sem desativá-lo: cadastro, estoque e variações são preservados, e o produto pode ser publicado novamente;
 - o catálogo público mostra apenas produtos `publicado=true`, `ativo=true` e de categoria ativa;
 - categorias inativas também não aparecem no catálogo público (lista, busca por ID e por slug);
 - `ADMIN` continua vendo rascunhos, produtos e categorias inativas nas mesmas rotas.
@@ -831,7 +833,6 @@ marea-api/
 - **Token no corpo da resposta.** O frontend é responsável por armazenar o token com segurança.
 - **Sem upload de imagens.** O produto guarda apenas `imagemUrl`; o arquivo precisa estar hospedado em outro serviço ou ser servido pelo próprio front em desenvolvimento.
 - **Sem gateway de pagamento.** A API registra o pedido e controla o status; a cobrança e a confirmação são combinadas fora do sistema (WhatsApp no front atual).
-- **Sem despublicação de produto.** Não há rota para voltar `publicado` para `false`; para retirar da vitrine, desative o produto ou a categoria.
 - **Swagger desligado em produção.** O profile `prod` desabilita springdoc; o health check continua público. Se precisar do Swagger em produção, restrinja as rotas por rede.
 - **CORS sem credenciais.** A API usa Bearer token, então `allowCredentials=false`; mantenha `CORS_ALLOWED_ORIGINS` restrito às origens reais.
 - **Respostas sensíveis sem cache.** `/api/auth/login` e `/api/auth/me` enviam `Cache-Control: no-store` e `Pragma: no-cache`.

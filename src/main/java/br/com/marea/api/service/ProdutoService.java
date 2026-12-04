@@ -407,6 +407,22 @@ public class ProdutoService extends BaseService<Produto> {
         return converterParaResponseDTO(produto);
     }
 
+    // DESPUBLICAR PRODUTO
+    public ProdutoResponseDTO despublicar(Long id) {
+
+        Produto produto = buscarPorId(id, "Produto");
+
+        if (!produto.isPublicado()) {
+            throw new IllegalArgumentException("Este produto já está despublicado");
+        }
+
+        produto.setPublicado(false);
+
+        produtoRepository.save(produto);
+
+        return converterParaResponseDTO(produto);
+    }
+
     // EXCLUSÃO
 
     // EXCLUIR PRODUTO DEFINITIVAMENTE

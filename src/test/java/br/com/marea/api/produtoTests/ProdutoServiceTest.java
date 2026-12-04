@@ -5,6 +5,7 @@ import br.com.marea.api.dto.produtoDTOS.ProdutoResponseDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoUpdateDTO;
 import br.com.marea.api.dto.produtoDTOS.ProdutoVariacaoRequestDTO;
 import br.com.marea.api.exception.InformacaoJaCadastradaException;
+import br.com.marea.api.exception.RecursoNaoEncontradoException;
 import br.com.marea.api.model.Categoria;
 import br.com.marea.api.model.Produto;
 import br.com.marea.api.repository.CategoriaRepository;
@@ -348,5 +349,58 @@ class ProdutoServiceTest {
         assertTrue(slugs.contains("produto-publicado"));
         assertFalse(slugs.contains("produto-rascunho"));
         assertFalse(slugs.contains("produto-inativo"));
+    }
+
+    @Test
+    void deveDespublicarProdutoEPreservarCadastro() {
+        Categoria categoria = criarCategoria(true);
+        ProdutoResponseDTO produto = produtoService.cadastrar(
+                criarRequest(categoria, "produto-despublicar"));
+        produtoService.publicar(produto.getId());
+
+        ProdutoResponseDTO despublicado = produtoService.despublicar(produto.getId());
+
+        assertFalse(despublicado.isPublicado());
+        assertTrue(despublicado.isAtivo());
+        assertEquals(produto.getEstoque(), despublicado.getEstoque());
+    }
+
+    @Test
+    void deveImpedirDespublicarProdutoJaDespublicado() {
+        Categoria categoria = criarCategoria(true);
+        ProdutoResponseDTO produto = produtoService.cadastrar(
+                criarRequest(categoria, "produto-ja-despublicado"));
+
+        IllegalArgumentException erro = assertThrows(
+                IllegalArgumentException.class,
+                () -> produtoService.despublicar(produto.getId()));
+
+        assertTrue(erro.getMessage().contains("já está despublicado"));
+    }
+
+    @Test
+    void produtoDespublicadoDeveSumirDoCatalogoPublicoEPoderSerRepublicado() {
+        Categoria categoria = criarCategoria(true);
+        ProdutoResponseDTO produto = produtoService.cadastrar(
+                criarRequest(categoria, "produto-some-da-vitrine"));
+        produtoService.publicar(produto.getId());
+
+        produtoService.despublicar(produto.getId());
+
+        List<String> slugs = produtoService.listarPublicosDetalhados().stream()
+                .map(detalhado -> detalhado.getSlug())
+                .toList();
+
+        assertFalse(slugs.contains("produto-some-da-vitrine"));
+        assertThrows(RecursoNaoEncontradoException.class,
+                () -> produtoService.buscarDetalhadoPublicoPorSlug("produto-some-da-vitrine"));
+
+        assertTrue(produtoService.publicar(produto.getId()).isPublicado());
+    }
+
+    @Test
+    void deveRetornarErroAoDespublicarProdutoInexistente() {
+        assertThrows(RecursoNaoEncontradoException.class,
+                () -> produtoService.despublicar(999999L));
     }
 }

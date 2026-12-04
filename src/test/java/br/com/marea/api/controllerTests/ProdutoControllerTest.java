@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -192,5 +193,30 @@ class ProdutoControllerTest {
     void deveExcluirProduto() throws Exception {
         mockMvc.perform(delete("/api/produtos/1"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void deveDespublicarProduto() throws Exception {
+        when(produtoService.despublicar(1L))
+                .thenReturn(new ProdutoResponseDTO(
+                        1L, 2L, "Camiseta", "camiseta", null,
+                        new BigDecimal("49.90"), 10, null, "Guia",
+                        true, false, List.of()));
+
+        mockMvc.perform(patch("/api/produtos/1/despublicar"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.publicado").value(false));
+    }
+
+    @Test
+    void deveRetornar400QuandoProdutoJaEstiverDespublicado() throws Exception {
+        when(produtoService.despublicar(1L))
+                .thenThrow(new IllegalArgumentException(
+                        "Este produto já está despublicado"));
+
+        mockMvc.perform(patch("/api/produtos/1/despublicar"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
     }
 }
