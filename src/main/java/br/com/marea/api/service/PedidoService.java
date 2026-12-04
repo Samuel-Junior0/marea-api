@@ -10,6 +10,7 @@ import br.com.marea.api.dto.pedidoDTOS.PedidoRastreioUpdateDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoStatusUpdateDTO;
 import br.com.marea.api.exception.RecursoNaoEncontradoException;
+import br.com.marea.api.model.Cupom;
 import br.com.marea.api.model.Endereco;
 import br.com.marea.api.model.EnderecoEntrega;
 import br.com.marea.api.model.ItemPedido;
@@ -18,11 +19,13 @@ import br.com.marea.api.model.ProdutoVariacao;
 import br.com.marea.api.model.Usuario;
 import br.com.marea.api.notificacao.PedidoRastreioAtualizadoEvent;
 import br.com.marea.api.notificacao.PedidoStatusAlteradoEvent;
+import br.com.marea.api.repository.CupomRepository;
 import br.com.marea.api.repository.EnderecoRepository;
 import br.com.marea.api.repository.PedidoRepository;
 import br.com.marea.api.repository.ProdutoVariacaoRepository;
 import br.com.marea.api.repository.UsuarioRepository;
 import br.com.marea.api.util.enuns.StatusPedido;
+import br.com.marea.api.util.validator.CupomValidator;
 import br.com.marea.api.util.validator.ItemPedidoValidator;
 import br.com.marea.api.util.validator.PedidoValidator;
 import br.com.marea.api.util.validator.Validator;
@@ -42,6 +45,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -54,6 +58,7 @@ public class PedidoService extends BaseService<Pedido> {
     private final UsuarioRepository usuarioRepository;
     private final EnderecoRepository enderecoRepository;
     private final ProdutoVariacaoRepository produtoVariacaoRepository;
+    private final CupomRepository cupomRepository;
     private final PedidoProperties pedidoProperties;
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
@@ -63,6 +68,7 @@ public class PedidoService extends BaseService<Pedido> {
             UsuarioRepository usuarioRepository,
             EnderecoRepository enderecoRepository,
             ProdutoVariacaoRepository produtoVariacaoRepository,
+            CupomRepository cupomRepository,
             PedidoProperties pedidoProperties,
             Clock clock,
             ApplicationEventPublisher eventPublisher
@@ -73,6 +79,7 @@ public class PedidoService extends BaseService<Pedido> {
         this.usuarioRepository = usuarioRepository;
         this.enderecoRepository = enderecoRepository;
         this.produtoVariacaoRepository = produtoVariacaoRepository;
+        this.cupomRepository = cupomRepository;
         this.pedidoProperties = pedidoProperties;
         this.clock = clock;
         this.eventPublisher = eventPublisher;
@@ -138,8 +145,12 @@ public class PedidoService extends BaseService<Pedido> {
                 pedidoProperties.getMinimoItens(),
                 pedidoProperties.getMinimoValor());
 
+        BigDecimal desconto = aplicarCupom(
+                pedido, normalizarCupomCodigo(dto.getCupomCodigo()), subtotal);
+
         pedido.setSubtotal(subtotal);
-        pedido.setTotal(subtotal.add(frete));
+        pedido.setDesconto(desconto);
+        pedido.setTotal(subtotal.add(frete).subtract(desconto));
 
         pedidoRepository.save(pedido);
 
@@ -255,6 +266,7 @@ public class PedidoService extends BaseService<Pedido> {
 
         if (dto.getStatus() == StatusPedido.CANCELADO) {
             restaurarEstoque(pedido);
+            restaurarCupom(pedido);
         }
 
         pedido.setStatus(dto.getStatus());
@@ -313,6 +325,7 @@ public class PedidoService extends BaseService<Pedido> {
             }
 
             restaurarEstoque(pedido);
+            restaurarCupom(pedido);
             pedido.setStatus(StatusPedido.CANCELADO);
             pedidoRepository.save(pedido);
             publicarNotificacao(pedido);
@@ -346,6 +359,8 @@ public class PedidoService extends BaseService<Pedido> {
                 pedido.getStatus(),
                 pedido.getSubtotal(),
                 pedido.getFrete(),
+                pedido.getDesconto(),
+                pedido.getCupomCodigo(),
                 pedido.getTotal()
         );
     }
@@ -371,6 +386,8 @@ public class PedidoService extends BaseService<Pedido> {
                 pedido.getCodigoRastreio(),
                 pedido.getSubtotal(),
                 pedido.getFrete(),
+                pedido.getDesconto(),
+                pedido.getCupomCodigo(),
                 pedido.getTotal(),
                 pedido.getItens().stream()
                         .map(this::converterParaItemResponseDTO)
@@ -523,6 +540,50 @@ public class PedidoService extends BaseService<Pedido> {
         return chave;
     }
 
+    // NORMALIZAR CÓDIGO DO CUPOM
+    private String normalizarCupomCodigo(String cupomCodigo) {
+
+        if (cupomCodigo == null || cupomCodigo.isBlank()) {
+            return null;
+        }
+
+        String codigo = cupomCodigo.trim().toUpperCase(Locale.ROOT);
+
+        if (codigo.length() > 40) {
+            throw new IllegalArgumentException(
+                    "O código do cupom deve ter no máximo 40 caracteres");
+        }
+
+        return codigo;
+    }
+
+    // APLICAR CUPOM AO PEDIDO
+    private BigDecimal aplicarCupom(
+            Pedido pedido, String cupomCodigo, BigDecimal subtotal) {
+
+        if (cupomCodigo == null) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+
+        Cupom cupom = cupomRepository.findByCodigoParaAtualizacao(cupomCodigo)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Cupom inválido ou não encontrado"));
+
+        CupomValidator.validarUso(cupom, Instant.now(clock));
+
+        BigDecimal desconto = CupomValidator.calcularDesconto(cupom, subtotal);
+
+        // O uso é reservado já na criação do pedido; cancelamentos e a
+        // expiração automática devolvem o uso.
+        cupom.setQuantidadeUsada(cupom.getQuantidadeUsada() + 1);
+        cupomRepository.save(cupom);
+
+        pedido.setCupom(cupom);
+        pedido.setCupomCodigo(cupom.getCodigo());
+
+        return desconto;
+    }
+
     // BUSCAR PEDIDO DO USUÁRIO
     private Pedido buscarPedidoDoUsuario(Long usuarioId, Long pedidoId) {
 
@@ -578,6 +639,9 @@ public class PedidoService extends BaseService<Pedido> {
             item.setVariacao(variacao);
             item.setQuantidade(itemDTO.getQuantidade());
             item.setPrecoUnitario(variacao.getProduto().getPreco());
+            item.setCustoUnitario(variacao.getProduto().getPrecoCusto() == null
+                    ? BigDecimal.ZERO
+                    : variacao.getProduto().getPrecoCusto());
 
             pedido.getItens().add(item);
 
@@ -619,6 +683,25 @@ public class PedidoService extends BaseService<Pedido> {
                 pedido.getUsuario().getEmail(),
                 pedido.getUsuario().getNome(),
                 pedido.getCodigoRastreio()));
+    }
+
+    // DEVOLVER O USO DO CUPOM AO CANCELAR O PEDIDO
+    private void restaurarCupom(Pedido pedido) {
+
+        Cupom cupom = pedido.getCupom();
+
+        if (cupom == null || cupom.getCodigo() == null) {
+            return;
+        }
+
+        Cupom cupomAtual = cupomRepository
+                .findByCodigoParaAtualizacao(cupom.getCodigo())
+                .orElse(cupom);
+
+        if (cupomAtual.getQuantidadeUsada() > 0) {
+            cupomAtual.setQuantidadeUsada(cupomAtual.getQuantidadeUsada() - 1);
+            cupomRepository.save(cupomAtual);
+        }
     }
 
     // RESTAURAR ESTOQUE DE PEDIDO CANCELADO

@@ -1,22 +1,28 @@
 package br.com.marea.api.pedidoTests;
 
+import br.com.marea.api.dto.cupomDTOS.CupomRequestDTO;
+import br.com.marea.api.dto.cupomDTOS.CupomResponseDTO;
 import br.com.marea.api.dto.pedidoDTOS.ItemPedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoRequestDTO;
 import br.com.marea.api.dto.pedidoDTOS.PedidoResponseDTO;
 import br.com.marea.api.model.Categoria;
+import br.com.marea.api.model.Cupom;
 import br.com.marea.api.model.Endereco;
 import br.com.marea.api.model.Pedido;
 import br.com.marea.api.model.Produto;
 import br.com.marea.api.model.ProdutoVariacao;
 import br.com.marea.api.model.Usuario;
 import br.com.marea.api.repository.CategoriaRepository;
+import br.com.marea.api.repository.CupomRepository;
 import br.com.marea.api.repository.EnderecoRepository;
 import br.com.marea.api.repository.PedidoRepository;
 import br.com.marea.api.repository.ProdutoRepository;
 import br.com.marea.api.repository.ProdutoVariacaoRepository;
 import br.com.marea.api.repository.UsuarioRepository;
+import br.com.marea.api.service.CupomService;
 import br.com.marea.api.service.PedidoService;
 import br.com.marea.api.util.enuns.StatusPedido;
+import br.com.marea.api.util.enuns.TipoDescontoCupom;
 import br.com.marea.api.util.enuns.TipoPerfil;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,6 +76,12 @@ class PedidoExpiracaoTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private CupomService cupomService;
+
+    @Autowired
+    private CupomRepository cupomRepository;
 
     private ProdutoVariacao criarCenario() {
         Usuario usuario = new Usuario();
@@ -134,6 +146,19 @@ class PedidoExpiracaoTest {
         return pedidoService.cadastrar(usuarioId, dto);
     }
 
+    private CupomResponseDTO criarCupom(String codigo) {
+        CupomRequestDTO dto = new CupomRequestDTO();
+        dto.setCodigo(codigo);
+        dto.setDescricao("Cupom de expiração");
+        dto.setTipoDesconto(TipoDescontoCupom.PERCENTUAL);
+        dto.setValor(new BigDecimal("10.00"));
+        dto.setInicioEm(Instant.now().minus(1, ChronoUnit.HOURS));
+        dto.setFimEm(Instant.now().plus(1, ChronoUnit.DAYS));
+        dto.setQuantidadeMaxima(5);
+
+        return cupomService.cadastrar(dto);
+    }
+
     @Test
     void deveCancelarPedidoExpiradoERestaurarEstoque() {
         ProdutoVariacao variacao = criarCenario();
@@ -175,5 +200,41 @@ class PedidoExpiracaoTest {
         criarPedido(usuario.getId(), endereco.getId(), variacao.getId());
 
         assertEquals(0, pedidoService.cancelarExpirados());
+    }
+
+    @Test
+    void deveRestaurarUsoDeCupomAoCancelarPedidoExpirado() {
+        ProdutoVariacao variacao = criarCenario();
+        Endereco endereco = enderecoRepository.findAll().get(0);
+        Usuario usuario = usuarioRepository.findAll().get(0);
+
+        CupomResponseDTO cupom = criarCupom("EXPIRA10");
+
+        ItemPedidoRequestDTO item = new ItemPedidoRequestDTO();
+        item.setVariacaoId(variacao.getId());
+        item.setQuantidade(1);
+
+        PedidoRequestDTO dto = new PedidoRequestDTO();
+        dto.setEnderecoId(endereco.getId());
+        dto.setItens(List.of(item));
+        dto.setCupomCodigo("expira10");
+
+        PedidoResponseDTO pedido = pedidoService.cadastrar(usuario.getId(), dto);
+
+        Cupom usado = cupomRepository.findById(cupom.getId()).orElseThrow();
+        assertEquals(1, usado.getQuantidadeUsada());
+
+        jdbcTemplate.update(
+                "UPDATE pedidos SET criado_em = ? WHERE id = ?",
+                Timestamp.from(Instant.now().minus(25, ChronoUnit.HOURS)),
+                pedido.getId());
+
+        assertEquals(1, pedidoService.cancelarExpirados());
+
+        Cupom devolvido = cupomRepository.findById(cupom.getId()).orElseThrow();
+
+        assertEquals(0, devolvido.getQuantidadeUsada());
+        assertEquals(StatusPedido.CANCELADO,
+                pedidoRepository.findById(pedido.getId()).orElseThrow().getStatus());
     }
 }

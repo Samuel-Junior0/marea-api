@@ -52,6 +52,7 @@ class PedidoControllerTest {
                 status,
                 null,
                 new BigDecimal("100.00"), new BigDecimal("10.00"),
+                BigDecimal.ZERO, null,
                 new BigDecimal("110.00"), List.of(), Instant.now(), Instant.now());
     }
 
@@ -61,6 +62,7 @@ class PedidoControllerTest {
                 .thenReturn(new PedidoResponseDTO(
                         5L, 1L, 10L, StatusPedido.AGUARDANDO_PAGAMENTO,
                         new BigDecimal("100.00"), new BigDecimal("10.00"),
+                        BigDecimal.ZERO, null,
                         new BigDecimal("110.00")));
 
         mockMvc.perform(post("/api/usuarios/1/pedidos")
@@ -87,6 +89,7 @@ class PedidoControllerTest {
                 .thenReturn(new PedidoResponseDTO(
                         5L, 1L, 10L, StatusPedido.AGUARDANDO_PAGAMENTO,
                         new BigDecimal("100.00"), new BigDecimal("10.00"),
+                        BigDecimal.ZERO, null,
                         new BigDecimal("110.00")));
 
         mockMvc.perform(post("/api/usuarios/1/pedidos")
@@ -180,6 +183,7 @@ class PedidoControllerTest {
                 .thenReturn(new PedidoResponseDTO(
                         5L, 1L, 10L, StatusPedido.PAGO,
                         new BigDecimal("100.00"), new BigDecimal("10.00"),
+                        BigDecimal.ZERO, null,
                         new BigDecimal("110.00")));
 
         mockMvc.perform(patch("/api/pedidos/5/status")
@@ -201,6 +205,7 @@ class PedidoControllerTest {
                                 null, "Centro", "João Pessoa", "PB"),
                         StatusPedido.PAGO, "BR123456789",
                         new BigDecimal("100.00"), new BigDecimal("10.00"),
+                        BigDecimal.ZERO, null,
                         new BigDecimal("110.00"), List.of(),
                         Instant.now(), Instant.now()));
 

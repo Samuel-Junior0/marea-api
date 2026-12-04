@@ -58,6 +58,14 @@ public class ProdutoValidator {
         }
     }
 
+    // VALIDAR CUSTO INTERNO
+    public static void validarPrecoCusto(BigDecimal precoCusto) {
+
+        if (precoCusto != null && precoCusto.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("O custo não pode ser negativo");
+        }
+    }
+
     // VALIDAR ESTOQUE
     public static void validarEstoque(Integer estoque) {
 

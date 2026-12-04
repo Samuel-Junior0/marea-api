@@ -15,5 +15,7 @@ public class PedidoResponseDTO {
     private StatusPedido status;
     private BigDecimal subtotal;
     private BigDecimal frete;
+    private BigDecimal desconto;
+    private String cupomCodigo;
     private BigDecimal total;
 }

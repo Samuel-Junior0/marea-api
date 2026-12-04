@@ -20,6 +20,8 @@ public class PedidoDetalhadoResponseDTO {
     private String codigoRastreio;
     private BigDecimal subtotal;
     private BigDecimal frete;
+    private BigDecimal desconto;
+    private String cupomCodigo;
     private BigDecimal total;
     private List<ItemPedidoResponseDTO> itens;
     private Instant criadoEm;

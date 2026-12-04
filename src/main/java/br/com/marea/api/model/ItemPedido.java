@@ -32,6 +32,11 @@ public class ItemPedido {
     @Column(name = "preco_unitario", nullable = false, precision = 12, scale = 2)
     private BigDecimal precoUnitario;
 
+    // Custo do produto congelado no momento da compra, usado no relatório
+    // de lucros para preservar o histórico mesmo se o custo mudar depois.
+    @Column(name = "custo_unitario", nullable = false, precision = 12, scale = 2)
+    private BigDecimal custoUnitario = BigDecimal.ZERO;
+
     @Transient
     public BigDecimal getSubtotal() {
         if (precoUnitario == null) {

@@ -673,4 +673,55 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(inativa.getId().intValue()));
     }
+
+    @Test
+    void cuponsDevemSerAcessiveisSomentePorAdmin() throws Exception {
+        Usuario cliente = criarUsuario(
+                email("cliente-cupom"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+        Usuario admin = criarUsuario(
+                email("admin-cupom"), SENHA_PADRAO, TipoPerfil.ADMIN, true);
+
+        String tokenCliente = login(cliente.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(get("/api/cupons")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tokenCliente)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        String tokenAdmin = login(admin.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(get("/api/cupons")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)));
+    }
+
+    @Test
+    void relatoriosDevemSerAcessiveisSomentePorAdmin() throws Exception {
+        Usuario cliente = criarUsuario(
+                email("cliente-relatorio"), SENHA_PADRAO, TipoPerfil.CLIENTE, true);
+        Usuario admin = criarUsuario(
+                email("admin-relatorio"), SENHA_PADRAO, TipoPerfil.ADMIN, true);
+
+        String inicio = Instant.now().minus(1, ChronoUnit.DAYS).toString();
+        String fim = Instant.now().plus(1, ChronoUnit.DAYS).toString();
+
+        String tokenCliente = login(cliente.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(get("/api/relatorios/vendas")
+                        .param("inicio", inicio)
+                        .param("fim", fim)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tokenCliente)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        String tokenAdmin = login(admin.getEmail(), SENHA_PADRAO);
+
+        mockMvc.perform(get("/api/relatorios/vendas")
+                        .param("inicio", inicio)
+                        .param("fim", fim)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalPedidos").value(0));
+    }
 }
