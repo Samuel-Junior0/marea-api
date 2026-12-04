@@ -1,10 +1,10 @@
 # Marea API
 
-API REST do e-commerce **Marea**, responsável por usuários, endereços, categorias, produtos e pedidos.
+API REST do e-commerce **Marea**, responsável por usuários, endereços, categorias, produtos, pedidos, cupons e relatórios.
 
 O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT stateless, **Spring Data JPA**, **Flyway** e **PostgreSQL**. A documentação interativa é gerada com **OpenAPI/Swagger UI**.
 
-> Status: em desenvolvimento. A suíte atual tem **246 testes automatizados**, todos passando com `./mvnw test`.
+> Status: em desenvolvimento. A suíte atual tem **247 testes automatizados**, todos passando com `./mvnw test`.
 
 ---
 
@@ -17,6 +17,7 @@ O projeto usa **Java 21**, **Spring Boot 4.2.0**, **Spring Security** com JWT st
 - [Pré-requisitos](#pré-requisitos)
 - [Configuração](#configuração)
 - [Como executar](#como-executar)
+- [Integração com o front-end](#integração-com-o-front-end)
 - [Testes](#testes)
 - [Autenticação e autorização](#autenticação-e-autorização)
 - [Endpoints](#endpoints)
@@ -77,7 +78,7 @@ O catálogo (`GET /api/produtos/**` e `GET /api/categorias/**`) é público. As 
 - Idempotência opcional na criação de pedidos via cabeçalho `Idempotency-Key`.
 - Cancelamento automático de pedidos `AGUARDANDO_PAGAMENTO` após 24 horas.
 - Pedido mínimo configurável: 6 peças **ou** R$ 300.
-- Notificação por e-mail a cada mudança de status (opcional, sem bloquear a transação).
+- Notificação por e-mail a cada mudança de status ou de rastreio (opcional, sem bloquear a transação).
 - Endereço principal consistente: o primeiro endereço ativo vira principal e, ao desativar/excluir o principal, outro ativo é promovido.
 - Cupons de desconto gerenciados por `ADMIN`, com vigência limitada, limite opcional de usos e desconto percentual ou fixo.
 - Relatórios administrativos de vendas, cadastros de clientes e lucro bruto por produto e por período.
@@ -231,6 +232,42 @@ No profile `prod`, Swagger/OpenAPI ficam desabilitados e o Actuator expõe apena
 
 ---
 
+## Integração com o front-end
+
+O front-end fica no repositório separado `../marea-front-end` e é servido como
+arquivos estáticos, sem build. Ele consome esta API via `fetch`.
+
+- Sirva o front em `http://localhost:5173` (porta liberada no CORS padrão) ou
+  inclua a origem usada em `CORS_ALLOWED_ORIGINS` e reinicie a API.
+- O front lê a URL da API e o telefone do WhatsApp de `<meta>` no `index.html`.
+- A autenticação usa `Authorization: Bearer <token>`; o token fica no
+  `localStorage` e expira em 30 minutos.
+- O front trata o envelope de erro e a paginação descritos neste README.
+- Na criação de pedidos, o front envia `Idempotency-Key` e repete a chamada uma
+  vez se receber `409`.
+- O frete é calculado no front e enviado no campo `frete`; a API continua sendo a
+  autoridade sobre estoque, cupom, preço e mínimo do pedido.
+- Pagamento não é processado pela API: o pedido é registrado e a confirmação é
+  combinada por WhatsApp.
+
+### Imagens de produto
+
+Não existe endpoint de upload nem armazenamento de arquivos na API. O produto
+guarda apenas `imagemUrl` (texto, até 500 caracteres), que o front usa
+diretamente em uma tag `<img>`:
+
+- em produção, informe uma URL pública HTTPS (Supabase Storage, Cloudflare R2,
+  Cloudinary, etc.);
+- em desenvolvimento, o front pode servir o arquivo local e o campo recebe um
+  caminho relativo, como `img/produtos/blusa-lara-01.webp`;
+- a imagem é obrigatória para publicar o produto;
+- na atualização (`PUT /api/produtos/{id}`), enviar `imagemUrl` vazia ou omitida
+  grava `null` e remove a imagem — envie a URL atual para preservá-la;
+- a API não valida se a URL responde; o front usa `img/produto.jpg` como fallback
+  quando a imagem quebra.
+
+---
+
 ## Testes
 
 A suíte usa JUnit 5, MockMvc, H2 e o profile `test`. Não é necessário configurar PostgreSQL nem `.env` para rodar os testes.
@@ -254,7 +291,7 @@ Cobertura atual:
 - testes dos relatórios de vendas, cadastros de clientes e lucros;
 - testes de hardening: `Cache-Control` no login/me, CORS sem credenciais e política de senha do bootstrap.
 
-Resultado esperado: **246 testes, 0 falhas**.
+Resultado esperado: **247 testes, 0 falhas**.
 
 ---
 
@@ -760,11 +797,13 @@ marea-api/
 │   ├── controller/    # Endpoints REST
 │   ├── dto/           # DTOs de request e response
 │   ├── exception/     # Exceções e handler global
+│   ├── job/           # Expiração automática de pedidos
 │   ├── model/         # Entidades JPA
+│   ├── notificacao/   # Eventos e envio de e-mail
 │   ├── repository/    # Interfaces Spring Data JPA
 │   ├── security/      # JWT, filtro, user details, rate limit e autorização
 │   ├── service/       # Regras de negócio
-│   └── util/          # Enums e validators
+│   └── util/          # Enums, validators e auditoria
 ├── src/main/resources/
 │   ├── application.properties
 │   ├── application-dev.properties
@@ -773,6 +812,7 @@ marea-api/
 ├── src/test/
 │   ├── java/          # Testes automatizados
 │   └── resources/application-test.properties
+├── docs/              # Documentação complementar
 ├── .env.example
 ├── pom.xml
 └── mvnw
@@ -789,6 +829,9 @@ marea-api/
 - **IP do rate limit.** O profile `prod` usa `server.forward-headers-strategy=framework`, então o IP vem do `X-Forwarded-For`. O proxy/load balancer precisa sobrescrever esse header; em desenvolvimento ele não é confiável.
 - **HTTPS não é terminado pela aplicação.** Use um proxy reverso/load balancer com TLS em produção.
 - **Token no corpo da resposta.** O frontend é responsável por armazenar o token com segurança.
+- **Sem upload de imagens.** O produto guarda apenas `imagemUrl`; o arquivo precisa estar hospedado em outro serviço ou ser servido pelo próprio front em desenvolvimento.
+- **Sem gateway de pagamento.** A API registra o pedido e controla o status; a cobrança e a confirmação são combinadas fora do sistema (WhatsApp no front atual).
+- **Sem despublicação de produto.** Não há rota para voltar `publicado` para `false`; para retirar da vitrine, desative o produto ou a categoria.
 - **Swagger desligado em produção.** O profile `prod` desabilita springdoc; o health check continua público. Se precisar do Swagger em produção, restrinja as rotas por rede.
 - **CORS sem credenciais.** A API usa Bearer token, então `allowCredentials=false`; mantenha `CORS_ALLOWED_ORIGINS` restrito às origens reais.
 - **Respostas sensíveis sem cache.** `/api/auth/login` e `/api/auth/me` enviam `Cache-Control: no-store` e `Pragma: no-cache`.
